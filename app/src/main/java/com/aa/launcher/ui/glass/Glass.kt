@@ -291,6 +291,8 @@ private class LiquidGlassNode(
             bendAmount = bendHeight * (if (panel) 1.1f else 1.6f),
             split = if (params.increaseContrast) 0f else 0.18f,
             heavyMix = heavyMix,
+            // 文字を載せるパネルは縁の近くにも文字が来るので、ぼかしを弱めすぎない
+            edgeClear = if (panel) 0.3f else 0.55f,
             edgeLight = (if (params.dark) 0.08f else 0.12f) * (0.7f + 0.6f * clearness),
         )
     }

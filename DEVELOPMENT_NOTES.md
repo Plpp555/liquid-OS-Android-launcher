@@ -250,10 +250,16 @@ docs/screenshots.jpg  README 用スクリーンショット
     シェーダの作成に失敗したら `GlassRefraction.enabled = false` にして以後これまでの描き方に戻す。
   - 参考にした 2 つの公開プロジェクトから使えるところだけ取り入れた (表記は `THIRD_PARTY_NOTICES.md`):
     - Kyant0/AndroidLiquidGlass (Apache-2.0): 角丸四角の SDF と勾配、縁の円弧カーブ (`1 - sqrt(1 - t²)`)、角で勾配を 1.5 倍の半径で取る工夫。
-    - bilalgursen/liquid-glass (MIT): 色の分散を R/G/B の 3 回読みで行う方式 (Kyant 版は 7 回読み)。
+    - bilalgursen/liquid-glass (MIT): 色の分散を R/G/B の 3 回読みで行う方式 (Kyant 版は 7 回読み)、縁ではぼかしを弱める考え方 (frostEdge)。
   - このランチャーの方が良いところは残した: ぼかしは事前に作った light/heavy を読む (参考は毎回 32 回読みのぼかし)、
     フィル・上部の光・内側の光・リムは Compose 側のまま、位置が変わったときだけ値を入れ直し静止中は計算しない。
   - 1 画素の読み込み: 内側 (縁から bendHeight より内) は 2 回、縁の帯は 6 回。
+  - 縁の帯では強ぼかし (heavy) の割合を `heavyMix × (1 − edgeClear × t²)` に下げる (t: 縁で 1、帯の内側で 0)。
+    既定の透明度では背景がほぼ heavy なので、これがないと曲がりがほとんど見えない。edgeClear は 0.55 (文字を載せるパネルは 0.3)。
+    0.85・1.3 乗も試したが、ドックのような低い要素では帯全体がくっきりして輪のように見えたため 2 乗にした。
+  - 確認方法: ローカルで AGP は動かないが、skia-python (`pip install skia-python`、要 libegl1) の `RuntimeEffect.MakeForShader` で
+    同じシェーダ文字列をコンパイル・描画して旧方式と見比べられる (Android の AGSL は Skia の SkSL)。
+    uniform に Python の int を渡すと float として扱われず値が壊れるので、必ず float にする。
   - 値: bendHeight = min(短辺/2, 16dp)、bendAmount = bendHeight × 1.6 (文字を載せるパネルは 1.1)、分散 0.18 (コントラストを上げる設定では 0)、
     縁の光 (フレネル) はライト 0.12 / ダーク 0.08 にクリア寄りほど強める係数。左上からの光を受ける側を強める。
   - スーパー楕円 (フォルダ) は短辺 × 0.22 の角丸四角として曲げ方を決め、形そのものは従来どおり path で切り抜く。

@@ -19,6 +19,8 @@ import com.aa.launcher.BuildConfig
  *   Kyant0/AndroidLiquidGlass (Apache License 2.0, Copyright 2025 Kyant) の lens シェーダに基づく。
  * - 色の分散は bilalgursen/liquid-glass (MIT, Copyright 2026 Bilal Abdullah Gürşen) の
  *   3 回読み (R/G/B をずらす) を使う。Kyant 版の 7 回読みより軽く、ぼかした背景では見分けが付かない。
+ * - 縁ではぼかしを弱める (bilalgursen/liquid-glass の frostEdge の考え方)。強いぼかしの上では曲がりがほとんど見えないため、
+ *   縁の帯では弱ぼかし (light) の割合を増やす。中央は設定どおりのぼかしのまま。
  * - ぼかしはシェーダで毎回計算せず (参考プロジェクトは 32 回読み)、壁紙を変えたときに 1 度だけ作る
  *   このランチャーの 2 段階ぼかし (Backdrop.light / heavy) を読む。1 画素あたりの読み込みは内側で 2 回、縁で 6 回。
  * - フィル・上部の光・内側の光・縁 (リム) はこれまでどおり Compose 側で描く (シェーダは背景だけを担当する)。
@@ -47,6 +49,7 @@ internal class GlassRefraction {
         bendAmount: Float,
         split: Float,
         heavyMix: Float,
+        edgeClear: Float,
         edgeLight: Float,
     ) {
         shader.setFloatUniform("size", width, height)
@@ -55,6 +58,7 @@ internal class GlassRefraction {
         shader.setFloatUniform("bendAmount", bendAmount)
         shader.setFloatUniform("split", split)
         shader.setFloatUniform("heavyMix", heavyMix)
+        shader.setFloatUniform("edgeClear", edgeClear)
         shader.setFloatUniform("edgeLight", edgeLight)
     }
 
@@ -125,6 +129,7 @@ uniform float bendHeight;
 uniform float bendAmount;
 uniform float split;
 uniform float heavyMix;
+uniform float edgeClear;
 uniform float edgeLight;
 
 // 角ごとの半径 (左上・右上・右下・左下)
@@ -147,8 +152,8 @@ float2 gradRoundedRect(float2 p, float2 halfSize, float radius) {
     return sign(p) * float2(gx, 1.0 - gx);
 }
 
-half3 back(float2 p) {
-    return mix(light.eval(p).rgb, heavy.eval(p).rgb, half(heavyMix));
+half3 back(float2 p, float heavyWeight) {
+    return mix(light.eval(p).rgb, heavy.eval(p).rgb, half(heavyWeight));
 }
 
 half4 main(float2 coord) {
@@ -157,7 +162,7 @@ half4 main(float2 coord) {
     float radius = radiusAt(c, radii);
     float depth = -sdRoundedRect(c, halfSize, radius);
     // 縁から離れた内側は曲げない (読み込み 2 回だけ)
-    if (depth >= bendHeight) return half4(back(coord), 1.0);
+    if (depth >= bendHeight) return half4(back(coord, heavyMix), 1.0);
 
     // 縁に近いほど 1。円弧のカーブで、縁のごく近くで急に曲がる (厚みのあるガラスの縁の見え方)
     float t = 1.0 - clamp(depth / bendHeight, 0.0, 1.0);
@@ -166,12 +171,15 @@ half4 main(float2 coord) {
     float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
     float2 n = normalize(gradRoundedRect(c, halfSize, gradRadius) + 0.15 * normalize(c + 1e-4));
     float2 bend = n * d;
+    // 縁ほど弱いぼかしを読む (曲がりと色の分散が見えるように)
+    // (縁のごく近くに寄せるため 2 乗。1.3 乗では帯全体がくっきりして輪のように見えた)
+    float hw = heavyMix * (1.0 - edgeClear * t * t);
 
     // 色の分散: 曲がりの大きさに比例して R と B を前後にずらす
     half3 col = half3(
-        back(coord + bend * (1.0 + split)).r,
-        back(coord + bend).g,
-        back(coord + bend * (1.0 - split)).b);
+        back(coord + bend * (1.0 + split), hw).r,
+        back(coord + bend, hw).g,
+        back(coord + bend * (1.0 - split), hw).b);
 
     // 縁の光 (フレネル): 縁に近いほど明るく、左上からの光を受ける側を強める
     float lit = 0.45 + 0.55 * max(dot(n, normalize(float2(-1.0, -1.4))), 0.0);
