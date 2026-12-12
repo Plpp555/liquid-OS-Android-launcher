@@ -1,5 +1,6 @@
 package com.aa.launcher.ui.glass
 
+import android.graphics.RectF
 import android.os.Build
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -20,6 +21,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.lerp
@@ -38,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.aa.launcher.core.Backdrop
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -165,6 +170,12 @@ private class LiquidGlassNode(
     private var innerGlowWidth = 0f
     private var heavyMix = 1f
 
+    // 縁の屈折 (Android 13 以降・試作)。使えない端末やビルドでは null のまま、これまでの描き方になる
+    private var refraction: Any? = null
+    private val radii = FloatArray(4)
+    private val lightDst = RectF()
+    private val heavyDst = RectF()
+
     fun update(
         shape: Shape,
         tint: Color,
@@ -201,7 +212,8 @@ private class LiquidGlassNode(
         cacheDensity = density
         cacheValid = true
 
-        path = shape.createOutline(size, layoutDirection, this).toPath()
+        val outline = shape.createOutline(size, layoutDirection, this)
+        path = outline.toPath()
         fill = glassFill(params, tint, strength)
         heavyMix = heavyBlurMix(params.opacity, strength)
         val p = params
@@ -241,6 +253,46 @@ private class LiquidGlassNode(
                 end = Offset(size.width, size.height),
             )
         }
+        setupRefraction(outline, clearness)
+    }
+
+    /**
+     * 縁の屈折の準備 (Android 13 以降、試作が有効なときだけ)。シェーダは要素ごとに 1 度だけ作り、値はサイズや設定が変わったときだけ入れ直す。
+     * 曲がる帯の幅は短い辺の半分か 16dp の小さい方。文字を載せるパネルは曲がりを弱めて読みやすさを保つ。
+     */
+    private fun ContentDrawScope.setupRefraction(outline: Outline, clearness: Float) {
+        if (Build.VERSION.SDK_INT < 33) return
+        if (!GlassRefraction.enabled || backdrop == null || params.reduceTransparency) {
+            refraction = null
+            return
+        }
+        val r = (refraction as? GlassRefraction) ?: GlassRefraction.createOrNull() ?: return
+        refraction = r
+        when (outline) {
+            is Outline.Rounded -> outline.roundRect.let {
+                radii[0] = it.topLeftCornerRadius.x
+                radii[1] = it.topRightCornerRadius.x
+                radii[2] = it.bottomRightCornerRadius.x
+                radii[3] = it.bottomLeftCornerRadius.x
+            }
+            is Outline.Rectangle -> radii.fill(0f)
+            // スーパー楕円 (フォルダなど) は近い角丸四角で曲がり方を決める (形そのものは path で切り抜く)
+            is Outline.Generic -> radii.fill(min(size.width, size.height) * 0.22f)
+        }
+        val halfMin = min(size.width, size.height) / 2f
+        for (i in 0..3) radii[i] = radii[i].coerceIn(0f, halfMin)
+        val bendHeight = min(halfMin, 16.dp.toPx())
+        val panel = strength >= TEXT_PANEL_STRENGTH
+        r.setShape(
+            width = size.width,
+            height = size.height,
+            radii = radii,
+            bendHeight = bendHeight,
+            bendAmount = bendHeight * (if (panel) 1.1f else 1.6f),
+            split = if (params.increaseContrast) 0f else 0.18f,
+            heavyMix = heavyMix,
+            edgeLight = (if (params.dark) 0.08f else 0.12f) * (0.7f + 0.6f * clearness),
+        )
     }
 
     /**
@@ -258,12 +310,32 @@ private class LiquidGlassNode(
         return IntOffset(left.roundToInt(), top.roundToInt()) to IntSize(w.roundToInt(), h.roundToInt())
     }
 
+    /** coverPlacement と同じ置き方を、小数のまま RectF に入れる (屈折シェーダ用)。 */
+    private fun coverRect(image: ImageBitmap, out: RectF) {
+        val sw = screen.width.toFloat()
+        val sh = screen.height.toFloat()
+        val scale = max(sw / image.width, sh / image.height)
+        val w = image.width * scale
+        val h = image.height * scale
+        val left = (sw - w) / 2f - origin.x
+        val top = (sh - h) / 2f - origin.y
+        out.set(left, top, left + w, top + h)
+    }
+
     override fun ContentDrawScope.draw() {
         ensureCache()
         val bd = backdrop
         val reduce = params.reduceTransparency
+        val refr = refraction
         clipPath(path) {
-            if (bd != null && !reduce) {
+            if (bd != null && !reduce && refr != null && Build.VERSION.SDK_INT >= 33) {
+                // 縁で曲がり色が分かれる背景 (弱/強ぼかしの混ぜ合わせもシェーダ内で行う)
+                refr as GlassRefraction
+                coverRect(bd.light, lightDst)
+                coverRect(bd.heavy, heavyDst)
+                refr.setBackdrop(bd.light.asAndroidBitmap(), lightDst, bd.heavy.asAndroidBitmap(), heavyDst)
+                drawIntoCanvas { refr.draw(it.nativeCanvas, size.width, size.height) }
+            } else if (bd != null && !reduce) {
                 if (heavyMix < 0.999f) {
                     val (dst, dstSize) = coverPlacement(bd.light)
                     drawImage(
