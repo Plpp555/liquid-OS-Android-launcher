@@ -2,7 +2,7 @@
 <resources>
     <string name="settings_app_name">ランチャー設定</string>
     <string name="settings_title">設定</string>
-    <string name="settings_tagline">Liquid Glass を採用した iOS 27 スタイルのホーム画面</string>
+    <string name="settings_tagline">Liquid Glass でできたホーム画面</string>
     <string name="notification_listener_label">Liquid Launcher のバッジとメディア</string>
     <string name="accessibility_service_label">Liquid Launcher ジェスチャー</string>
     <string name="accessibility_service_description">ホーム画面のジェスチャーから画面ロック・通知の表示・最近使ったアプリの表示を行うために使います。画面の内容は読み取りません。</string>
@@ -28,7 +28,7 @@
     <string name="option_tinted">色合い</string>
     <string name="option_none">なし</string>
     <string name="option_off">オフ</string>
-    <string name="shape_squircle">スクワークル (iOS)</string>
+    <string name="shape_squircle">スクワークル</string>
     <string name="shape_rounded">角丸スクエア</string>
     <string name="shape_circle">円</string>
     <string name="shape_teardrop">しずく</string>
@@ -121,7 +121,7 @@
     <string name="widget_calendar_desc">今日の日付と今月のカレンダーをひと目で確認できます。</string>
     <string name="widget_battery">バッテリー</string>
     <string name="widget_battery_desc">バッテリー残量を確認できます。</string>
-    <string name="widget_suggestions">Siri からの提案</string>
+    <string name="widget_suggestions">App の提案</string>
     <string name="widget_suggestions_desc">次に使いそうな App を提案します。</string>
     <string name="widget_note">メモ</string>
     <string name="widget_note_desc">ホーム画面に短いメモを置いておけます。</string>
@@ -195,7 +195,7 @@
     <string name="library_show_suggestions">提案を表示</string>
     <string name="library_show_recent">最近追加した項目を表示</string>
     <string name="library_show_badges">通知バッジを表示</string>
-    <string name="siri_suggestions">Siri からの提案</string>
+    <string name="siri_suggestions">App の提案</string>
     <string name="recent_searches">最近の検索</string>
     <string name="top_hits">トップヒット</string>
     <string name="calculator">計算機</string>
@@ -208,12 +208,12 @@
     <string name="liquid_glass">Liquid Glass</string>
     <string name="glass_refraction">屈折 (試作)</string>
     <string name="glass_refraction_footer">ガラスの縁で、後ろの壁紙やアイコン、文字を曲げて写します。Android 13 以降のテスト版だけの機能です。</string>
-    <string name="liquid_glass_footer">Liquid Glass の見た目を「クリア」と「色合い」から調整します。色合いに近づけるほど不透明度とコントラストが上がります (iOS 27 と同じオプションです)。</string>
+    <string name="liquid_glass_footer">Liquid Glass の見た目を「クリア」と「色合い」から調整します。色合いに近づけるほど不透明度とコントラストが上がります。</string>
     <string name="glass_clear">クリア</string>
     <string name="glass_tinted">色合い</string>
     <string name="tint_from_wallpaper">壁紙の色を使用</string>
     <string name="onboarding_hello">こんにちは</string>
-    <string name="onboarding_subtitle">Android 向けの iOS 27 スタイルのホーム画面へようこそ。</string>
+    <string name="onboarding_subtitle">Android 向けの Liquid Glass のホーム画面へようこそ。</string>
     <string name="onboarding_default_title">デフォルトのホームアプリに設定</string>
     <string name="onboarding_default_desc">ホームに戻ると Liquid Launcher が開くようにします。</string>
     <string name="onboarding_badges_title">通知バッジ</string>
@@ -289,7 +289,7 @@
     <string name="icons_large_sub">アイコンを大きくして名前を隠します</string>
     <string name="icons_scale">アイコンのサイズ</string>
     <string name="icons_shape">形状</string>
-    <string name="icons_shape_footer">スクワークルは iOS の連続曲率の角丸に合わせた形です。</string>
+    <string name="icons_shape_footer">スクワークルは、角が途切れずなめらかにつながる角丸です。</string>
     <string name="icon_pack_none">システムのデフォルト</string>
     <string name="icon_pack_footer">ADW や Nova などのランチャー向けアイコンパックに対応しています。</string>
     <string name="icon_pack_get">アイコンパックを探す…</string>
@@ -353,14 +353,14 @@
     <string name="reset_settings">すべての設定をリセット</string>
     <string name="reset_settings_message">ランチャーの設定がすべて初期値に戻ります。ホーム画面のレイアウトは保持されます。</string>
     <string name="reset_usage">提案データをリセット</string>
-    <string name="reset_usage_message">Siri からの提案に使われる App の使用履歴を消去します。</string>
+    <string name="reset_usage_message">App の提案に使われる App の使用履歴を消去します。</string>
     <string name="about_version">バージョン</string>
     <string name="about_apps">App の数</string>
     <string name="about_design">デザイン</string>
-    <string name="about_design_value">iOS 27 · Liquid Glass</string>
+    <string name="about_design_value">Liquid Glass</string>
     <string name="about_home_settings">Android のデフォルトのホームアプリ設定</string>
     <string name="about_restart">ランチャーを再起動</string>
-    <string name="about_disclaimer">Liquid Launcher は iOS 27 のデザインに着想を得た個人プロジェクトであり、Apple Inc. とは関係ありません。</string>
+    <string name="about_disclaimer">Liquid Launcher は個人が開発しているオープンソースのプロジェクトです。\nCopyright (c) 2026 Plpp555 · MIT License</string>
     <string name="sys_wifi">Wi-Fi</string>
     <string name="sys_bluetooth">Bluetooth</string>
     <string name="sys_display">画面表示と明るさ</string>
@@ -380,4 +380,33 @@
     <string name="island_next">次の曲</string>
     <string name="island_previous">前の曲</string>
     <string name="island_unknown_title">不明なタイトル</string>
+    <!-- Liquid Glass ボタン (設定画面) -->
+    <string name="glass_buttons">Liquid Glass ボタン</string>
+    <string name="glass_buttons_footer">設定画面のボタンを Liquid Glass にします。押すとふくらみ、指で引っ張ると伸びて、離すとぷるんと戻ります。ホーム画面の屈折とは別に切り替えられます。</string>
+
+    <!-- バージョンとアップデート -->
+    <string name="settings_version">バージョン</string>
+    <string name="version_label">バージョン %1$s</string>
+    <string name="version_edition">エディション</string>
+    <string name="version_edition_standard">標準</string>
+    <string name="version_edition_island">Island</string>
+    <string name="version_build">ビルド</string>
+    <string name="version_build_release">公開版</string>
+    <string name="version_build_test">テスト版</string>
+    <string name="version_android">Android バージョン</string>
+    <string name="version_device">端末</string>
+    <string name="version_license">ライセンス</string>
+    <string name="update">アップデート</string>
+    <string name="update_available">アップデート可能</string>
+    <string name="update_latest">最新です</string>
+    <string name="update_checking">確認しています…</string>
+    <string name="update_failed">確認できませんでした</string>
+    <string name="update_button">アップデート</string>
+    <string name="update_check_again">もう一度確認</string>
+    <string name="update_new_version">新しいバージョン: %1$s</string>
+    <string name="update_current_version">現在のバージョン: %1$s</string>
+    <string name="update_whats_new">更新内容</string>
+    <string name="update_open_releases">Releases のページを開く</string>
+    <string name="update_footer">このバージョンを、GitHub のプロジェクトの Releases にある最新の公開版と比べます。確認するのは「バージョン」かこの画面を開いたときだけで、それ以外の情報は送りません。</string>
+    <string name="update_failed_footer">インターネットの接続を確かめてもう一度確認するか、Releases のページを開いてください。</string>
 </resources>

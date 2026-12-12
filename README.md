@@ -32,7 +32,7 @@ Kotlin + Jetpack Compose で書かれており、ホーム画面の主要機能�
 
 ### プライバシー
 
-インターネットへのアクセス権限を持たず、データの収集や送信は一切行いません。設定・配置・壁紙は端末内にだけ保存されます。
+インターネットは、設定の「バージョン」でアップデートを確認するとき (GitHub Releases の最新版の番号を読むだけ) にしか使わず、データの収集や送信は一切行いません。設定・配置・壁紙は端末内にだけ保存されます。
 次の権限・機能は、使う場合だけ許可を求めます:
 
 | 許可 | 使う機能 |
@@ -216,6 +216,6 @@ running Android 6.0 or later. The UI is available in English and Japanese.
   `LiquidLauncherIsland-<version>.apk` adds a Dynamic Island around the camera cutout (phones only; installs alongside the standard edition).
 - **Authenticity**: every release is signed with the same private key; its certificate SHA-256 is
   `F5:CA:2C:CB:24:27:10:2C:9E:9D:E5:23:D3:8B:18:A5:E7:51:9D:84:49:AD:5D:A7:20:60:86:F8:A5:75:C6:FE`.
-- **Privacy**: no internet permission and no data collection. Optional permissions (notification access,
+- **Privacy**: no data collection. The internet is used only to check GitHub Releases for a newer version when you open Version in Settings. Optional permissions (notification access,
   accessibility, write settings, Do Not Disturb access, contacts) are requested only for the features that need them.
 - **License**: MIT. This is an independent project, not affiliated with or endorsed by Apple Inc.

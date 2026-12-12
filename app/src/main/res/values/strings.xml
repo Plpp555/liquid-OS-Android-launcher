@@ -3,7 +3,7 @@
     <string name="app_name" translatable="false">Liquid Launcher</string>
     <string name="settings_app_name">Launcher Settings</string>
     <string name="settings_title">Settings</string>
-    <string name="settings_tagline">iOS 27 style home screen with Liquid Glass</string>
+    <string name="settings_tagline">A home screen made of Liquid Glass</string>
     <string name="settings_footer" translatable="false">Liquid Launcher %1$s</string>
     <string name="notification_listener_label">Liquid Launcher badges &amp; media</string>
     <string name="accessibility_service_label">Liquid Launcher gestures</string>
@@ -30,7 +30,7 @@
     <string name="option_tinted">Tinted</string>
     <string name="option_none">None</string>
     <string name="option_off">Off</string>
-    <string name="shape_squircle">Squircle (iOS)</string>
+    <string name="shape_squircle">Squircle</string>
     <string name="shape_rounded">Rounded Square</string>
     <string name="shape_circle">Circle</string>
     <string name="shape_teardrop">Teardrop</string>
@@ -123,7 +123,7 @@
     <string name="widget_calendar_desc">Today’s date and this month at a glance.</string>
     <string name="widget_battery">Batteries</string>
     <string name="widget_battery_desc">Keep track of your battery level.</string>
-    <string name="widget_suggestions">Siri Suggestions</string>
+    <string name="widget_suggestions">App Suggestions</string>
     <string name="widget_suggestions_desc">Apps you’re likely to use next.</string>
     <string name="widget_note">Note</string>
     <string name="widget_note_desc">Keep a short note on your Home Screen.</string>
@@ -197,7 +197,7 @@
     <string name="library_show_suggestions">Show Suggestions</string>
     <string name="library_show_recent">Show Recently Added</string>
     <string name="library_show_badges">Show Notification Badges</string>
-    <string name="siri_suggestions">Siri Suggestions</string>
+    <string name="siri_suggestions">App Suggestions</string>
     <string name="recent_searches">Recent Searches</string>
     <string name="top_hits">Top Hits</string>
     <string name="calculator">Calculator</string>
@@ -210,12 +210,12 @@
     <string name="liquid_glass">Liquid Glass</string>
     <string name="glass_refraction">Refraction (preview)</string>
     <string name="glass_refraction_footer">Bends the wallpaper, icons and text behind the glass at its edges. Only in test builds on Android 13 and later.</string>
-    <string name="liquid_glass_footer">Choose between a clear and a tinted look for Liquid Glass. The tinted look increases opacity and contrast — the same option as iOS 27.</string>
+    <string name="liquid_glass_footer">Choose between a clear and a tinted look for Liquid Glass. The tinted look increases opacity and contrast.</string>
     <string name="glass_clear">Clear</string>
     <string name="glass_tinted">Tinted</string>
     <string name="tint_from_wallpaper">Use Wallpaper Color</string>
     <string name="onboarding_hello">Hello</string>
-    <string name="onboarding_subtitle">Welcome to an iOS 27 style home screen for Android.</string>
+    <string name="onboarding_subtitle">Welcome to a Liquid Glass home screen for Android.</string>
     <string name="onboarding_default_title">Set as Default Home App</string>
     <string name="onboarding_default_desc">Open Liquid Launcher whenever you go home.</string>
     <string name="onboarding_badges_title">Notification Badges</string>
@@ -291,7 +291,7 @@
     <string name="icons_large_sub">Makes icons bigger and hides their names</string>
     <string name="icons_scale">Icon Size</string>
     <string name="icons_shape">Shape</string>
-    <string name="icons_shape_footer">Squircle matches the continuous corners used on iOS.</string>
+    <string name="icons_shape_footer">Squircle has smooth, continuous corners.</string>
     <string name="icon_pack_none">System Default</string>
     <string name="icon_pack_footer">Supports icon packs made for ADW, Nova and other launchers.</string>
     <string name="icon_pack_get">Get Icon Packs…</string>
@@ -355,14 +355,14 @@
     <string name="reset_settings">Reset All Settings</string>
     <string name="reset_settings_message">All launcher settings will return to their defaults. Your Home Screen layout is kept.</string>
     <string name="reset_usage">Reset Suggestions Data</string>
-    <string name="reset_usage_message">App usage history used for Siri Suggestions will be cleared.</string>
+    <string name="reset_usage_message">App usage history used for App Suggestions will be cleared.</string>
     <string name="about_version">Version</string>
     <string name="about_apps">Apps</string>
     <string name="about_design">Design</string>
-    <string name="about_design_value">iOS 27 · Liquid Glass</string>
+    <string name="about_design_value">Liquid Glass</string>
     <string name="about_home_settings">Android Default Home App Settings</string>
     <string name="about_restart">Restart Launcher</string>
-    <string name="about_disclaimer">Liquid Launcher is an independent project inspired by the iOS 27 design. It is not affiliated with or endorsed by Apple Inc.</string>
+    <string name="about_disclaimer">Liquid Launcher is an independent open-source project.\nCopyright (c) 2026 Plpp555 · MIT License</string>
     <string name="sys_wifi">Wi-Fi</string>
     <string name="sys_bluetooth">Bluetooth</string>
     <string name="sys_display">Display &amp; Brightness</string>
@@ -382,4 +382,35 @@
     <string name="island_next">Next Track</string>
     <string name="island_previous">Previous Track</string>
     <string name="island_unknown_title">Unknown Title</string>
+    <!-- Liquid Glass ボタン (設定画面) -->
+    <string name="glass_buttons">Liquid Glass buttons</string>
+    <string name="glass_buttons_footer">Turns the buttons in Settings into Liquid Glass. They swell when pressed, stretch when pulled with a finger and spring back when let go. This is separate from the refraction on the Home Screen.</string>
+
+    <!-- バージョンとアップデート -->
+    <string name="version_os_name" translatable="false">LiqLass Launcher</string>
+    <string name="settings_version">Version</string>
+    <string name="version_label">Version %1$s</string>
+    <string name="version_edition">Edition</string>
+    <string name="version_edition_standard">Standard</string>
+    <string name="version_edition_island">Island</string>
+    <string name="version_build">Build</string>
+    <string name="version_build_release">Release</string>
+    <string name="version_build_test">Test build</string>
+    <string name="version_android">Android version</string>
+    <string name="version_device">Device</string>
+    <string name="version_license">License</string>
+    <string name="version_copyright" translatable="false">Copyright (c) 2026 Plpp555</string>
+    <string name="update">Update</string>
+    <string name="update_available">Update available</string>
+    <string name="update_latest">Up to date</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_failed">Couldn’t check for updates</string>
+    <string name="update_button">Update</string>
+    <string name="update_check_again">Check Again</string>
+    <string name="update_new_version">New version: %1$s</string>
+    <string name="update_current_version">Current version: %1$s</string>
+    <string name="update_whats_new">What’s New</string>
+    <string name="update_open_releases">Open Releases Page</string>
+    <string name="update_footer">Compares this version with the latest release on the project’s GitHub Releases page. The check runs only when you open Version or this screen, and nothing else is sent.</string>
+    <string name="update_failed_footer">Check your internet connection and try again, or open the Releases page.</string>
 </resources>

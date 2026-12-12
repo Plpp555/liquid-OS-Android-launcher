@@ -33,6 +33,8 @@
 7. 文字列は必ず英語 (`values/strings.xml`) と日本語 (`values-ja/strings.xml`) の両方に追加し、`python3 tools/check_strings.py` で確認。
 8. **Android 6.0 (API 23) 以降で動くこと**。新しい API は `SDK_INT` で分岐し、古い端末では同等の代替か機能を出さない (6.10 参照)。描画方式・最適化は全バージョン共通。
 9. コミットメッセージは英語。末尾に Co-Authored-By / Claude-Session の行 (システムの指示に従う)。モデル名をリポジトリ内に書かない。
+10. **アプリに表示する文字に「iOS」「Siri」「Apple」「iPhone」などの他社の名前を使わない** (ユーザーの指示、2026-12)。
+    文字列のキー名 (`siri_suggestions` など) は表示されないので既存のまま。LICENSE (MIT) と著作権表示、THIRD_PARTY_NOTICES はそのまま維持する。
 
 ## 3. 作業の始め方 (新しいセッション向け)
 
@@ -126,7 +128,8 @@ app/src/main/java/com/aa/launcher/
 │   ├── FrameRateController.kt 操作中だけ最高リフレッシュレートを要求
 │   ├── MediaRepository.kt    再生中メディア (通知リスナー経由の MediaSession)
 │   ├── SystemActions.kt      システム画面/パネル、通知センター展開、画面ロック、既定ホーム、Web 検索、Flashlight、DoNotDisturb、SystemSettingsAccess、AppLock (生体認証)
-│   ├── UsageTracker.kt       起動回数 (Siri からの提案)、最近の検索 (SharedPreferences "usage")
+│   ├── UsageTracker.kt       起動回数 (App の提案)、最近の検索 (SharedPreferences "usage")
+│   ├── UpdateChecker.kt      アップデートの確認 (GitHub Releases の最新の公開版と版番号を比べる。設定の「バージョン」「アップデート」を開いたときだけ)
 │   ├── SearchText.kt         検索用正規化 (NFKC・かな同一視)、一致スコア、App ライブラリの見出し
 │   ├── Calculator.kt         Spotlight の計算機
 │   ├── BackupManager.kt      設定+レイアウトの JSON 書き出し/読み込み
@@ -138,11 +141,13 @@ app/src/main/java/com/aa/launcher/
 │   ├── LauncherSettings.kt   全設定のデータクラスと enum (ThemeMode, IconStyle, GestureAction, ControlTile ほか)
 │   ├── SettingsRepository.kt DataStore (launcher_settings.json)。メモリ上の StateFlow を即時更新し、保存は 300ms デバウンス
 │   ├── SettingsActivity.kt   設定アプリ。Route (画面) と SettingsNav、スタック遷移、認証、FrameRateController
-│   └── ui/SettingsComponents.kt / SettingsScreens.kt  iOS 風の行・グループ・スイッチ等と全設定画面
+│   ├── ui/SettingsComponents.kt / SettingsScreens.kt  iOS 風の行・グループ・スイッチ等と全設定画面
+│   └── ui/VersionScreens.kt  「バージョン」(LiqLass Launcher の見出し・版の情報) と「アップデート」の画面
 └── ui/
     ├── theme/Theme.kt        LauncherTheme、LocalLauncherSettings、LocalIsDark、IosColors、アニメ速度ヘルパー
     ├── glass/Glass.kt        Liquid Glass (Modifier.liquidGlass / Node 実装)、GlassParams、glassFill、blurCompat
     ├── glass/GlassRefraction.kt  縁の屈折と色の分散 (RenderEffect + AGSL, Android 13+、試作: 標準版の debug のみ)
+    ├── glass/GlassButton.kt  Liquid Glass のボタン (押すとふくらむ・引っ張ると伸びる・押した所の光。設定画面で使う)
     ├── common/Common.kt      AppIconImage、rememberIconSpec、バッジ、MinusBadge、ActionSheet、GlassSearchField 等
     ├── common/Controls.kt    IosSwitch、IosSlider、IosSegmented、HueBrush
     ├── home/                 ホーム画面
@@ -278,6 +283,21 @@ docs/screenshots.jpg  README 用スクリーンショット
   - 値: bendHeight = min(短辺/2, 16dp)、bendAmount = bendHeight × 1.6 (文字を載せるパネルは 1.1)、分散 0.18 (コントラストを上げる設定では 0)、
     縁の光 (フレネル) はライト 0.12 / ダーク 0.08 にクリア寄りほど強める係数。左上からの光を受ける側を強める。
   - スーパー楕円 (フォルダ) は短辺 × 0.22 の角丸四角として曲げ方を決め、形そのものは従来どおり path で切り抜く。
+- **Liquid Glass ボタン (`GlassButton.kt`)**: 設定画面のボタン (ButtonRow)・戻るボタン・確認ダイアログのボタン・アップデートのボタン。
+  設定 → 外観の「Liquid Glass ボタン」(`glassButtons`、既定オン、全ビルド) で切り替え、**ホーム画面の「屈折 (試作)」とは別のスイッチ**。オフなら従来の見た目のまま。
+  - 動きは bilalgursen/liquid-glass の GlassButton / GlassLayer (MIT) の値をそのまま移した (engine.ts の SPRINGS・PULL・GLOW、px は dp として扱う):
+    - 押すとふくらむ: 上限 1.08 倍かつ縁が 6dp まで。押す (ω16, ζ0.6)・横 (ω17, ζ0.42)・縦 (ω12, ζ0.34) を別のばねで動かすので「ぷるん」と揺れる。
+    - 押したまま動かすと付いてくる: 72dp 以下は押した所から、それより大きいものは指が縁の外に出た分だけ。ゴム (抵抗 0.55) で、届く距離は
+      小 4 + 0.15 × 長辺、大 min(10, 3 + 0.04 × 長辺)。引く向きに伸び (0.5 × 引いた量 / 大きさ、上限 0.2 / 0.12)、横は伸びの平方根で細くなる。
+      離すと約 0.5 秒・行き過ぎ 0.42 (減衰比 0.58) で戻る。スクロールの中では縦の引っ張りはスクロールが優先 (Final パスで消費を見て押すのをやめる)。
+    - 押した所から光がともり、0.2 秒以上残って、離すと広がりながら消える (届く範囲は高さ × 1.65、広がり × 3。小さいボタンは 0.7 / 0.7)。
+    - 「視差効果を減らす」ではふくらみと引っ張りをせず、光だけ。
+  - 見た目は無地の背景でも輪郭が分かるよう独自に描く: 上が明るく下が少し灰色の塗り・上部の光・内側の光・左上が明るく右下が暗い縁・
+    ライトでは薄い輪郭線・ぼかしを使わない数段のやわらかい影。色付き (tint) は強調するボタン、frosted は色の多い絵の上の暗めのすりガラス。
+  - 指の位置は変形 (graphicsLayer) より前で読む (ボタンが動いても指との位置関係がずれない)。値は描画の中でだけ読むので、動いても再コンポーズしない。
+  - 屈折: 後ろの画面の層 (`LocalGlassSource`) があり、屈折が使えるビルド・端末 (`RefractionSupport.available`) なら、liquidGlass の画面写しで後ろを曲げる。
+    設定画面では、ページの中身を `glassSource` に記録して上に浮かぶ戻るボタンだけに渡す (行の中のボタンには渡さない。自分を含む層を読むと循環するため)。
+    ページが下にスクロールした状態では、上端の帯を不透明な色から下へ薄れるグラデーションにして、中身がボタンの後ろを流れるようにした。
 
 ### 6.6 壁紙 (core/Wallpapers.kt)
 - ソース: BUILTIN (コード生成のグラデーション 8 種、画面の 1/2 解像度で生成) / CUSTOM (写真) / SYSTEM (ウィンドウ越しに表示)。
@@ -343,6 +363,16 @@ docs/screenshots.jpg  README 用スクリーンショット
 - 外部から開くキー (`EXTRA_ROUTE`): wallpaper, appearance, home, icons, dock, folders, today, search, gestures, notifications, privacy, animations,
   controlcenter, accessibility, backup, about。**ルート指定で開くときは FLAG_ACTIVITY_CLEAR_TASK** を付ける (既存タスクがあると指定が無視されるため)。
 - 「設定に認証を要求」がオンなら起動時に AppLock 認証。
+- **バージョン** (`Route.Version`、キー `version`): 端末の「デバイスについて」画面 (ColorOS・OriginOS・realme UI) を参考にした画面。ルートの上から 2 つ目。
+  見出しは色の玉と細い輪・点の絵の上に Liquid Glass の板を置き、名前「**LiqLass Launcher**」(`version_os_name`、翻訳しない) と版を載せる。
+  板は絵を `glassSource` に記録して曲げて写す (屈折が使えるビルド・端末だけ。それ以外は暗めの膜)。その下に「アップデート」(状態を右に表示)、
+  版・エディション・ビルド (公開版/テスト版)・Android・端末、ライセンス (MIT と著作権表示)。
+- **アップデート** (`Route.Update`、キー `update`): 端末のソフトウェアアップデート画面を参考にした画面。`UpdateChecker` が
+  `https://api.github.com/repos/Plpp555/liquid-OS-Android-launcher/releases/latest` (下書き・プレリリースを除く最新の公開版) の `tag_name` と
+  `BuildConfig.VERSION_NAME` (`-debug` などの接尾辞を除く) を数字で比べる。新しければ「アップデート可能」と新しい版・日付・更新内容 (本文を素の文章にしたもの)、
+  「アップデート」ボタンでその版の Releases のページをブラウザで開く。同じか古ければ「最新です」。公開版がまだ無い (404) ときも「最新です」。
+  通信できないときは「確認できませんでした」と「もう一度確認」「Releases のページを開く」。結果は 10 分間使い回す (「もう一度確認」は問い合わせ直す)。
+  **テスト版 (debug) は版番号が `1.0.<実行番号>` なので、公開版 (1.1.0 など) と比べると常に「アップデート可能」になる** (Releases を基準にする、というユーザーの指定どおり)。
 
 ### 6.10 Android のバージョン対応 (minSdk 23)
 描画方式 (Liquid Glass、CPU のぼかしで作る背景、アイコン描画) と最適化は全バージョン共通。新しい API だけ分岐している:
@@ -407,7 +437,7 @@ docs/screenshots.jpg  README 用スクリーンショット
 - debug ビルドはログ `LiquidIsland` に位置 (`placed hole=... rect=...`)・表示の切り替え (`mode=...`)・無効 (`disabled ...`) を出す (スモークテストが使う)。
 
 ### 6.11 権限・サービス
-- 権限: REQUEST_DELETE_PACKAGES, SET_WALLPAPER, EXPAND_STATUS_BAR, VIBRATE, USE_BIOMETRIC, READ_CONTACTS (実行時), ACCESS_NOTIFICATION_POLICY,
+- 権限: INTERNET (設定の「バージョン」「アップデート」で GitHub Releases の最新版を確認するときだけ使う。個人の情報は送らない), REQUEST_DELETE_PACKAGES, SET_WALLPAPER, EXPAND_STATUS_BAR, VIBRATE, USE_BIOMETRIC, READ_CONTACTS (実行時), ACCESS_NOTIFICATION_POLICY,
   SET_ALARM, WRITE_SETTINGS (特別アクセス), READ_EXTERNAL_STORAGE (≤API 32, システム壁紙の読み取り用)。
 - `<queries>`: ランチャー App、https 閲覧、カメラ、計算機、カレンダー、各アイコンパックの intent。
 - 通知リスナー (バッジ・メディア)、ユーザー補助サービス (画面ロック・通知・履歴)。いずれもユーザーが手動で有効化する。
@@ -448,6 +478,9 @@ docs/screenshots.jpg  README 用スクリーンショット
 
 ## 9. 既知の不具合・注意点
 
+- Liquid Glass ボタン・バージョン・アップデートの画面は実機では未確認 (エミュレータのみ)。特に、ボタンの揺れ方・引っ張り・光の強さ、
+  Android 6.0 の端末で api.github.com に接続できるか (古い端末の証明書) は未確認。接続できないときは「確認できませんでした」と Releases のページへの案内になる。
+- 戻るボタンの屈折は、ボタンがふくらんだり引っ張られたりしている間、写す位置の計算に変形を含めない (一瞬ずれる程度。止まれば合う)。
 - 縁の屈折 (試作) の最初の方式 (BitmapShader) は実機 (REDMAGIC) でガラスが黒くなり、壁紙が描かれず残像が出た。層 + RenderEffect に作り直した版の
   実機での見た目・負荷 (特に低価格の端末) は未確認。おかしいときは設定 → 外観の「屈折 (試作)」をオフにすると従来の描き方に戻る。
 - 実機での検証は未実施 (エミュレータのみ)。特に以下はエミュレータで未確認:
@@ -507,7 +540,8 @@ docs/screenshots.jpg  README 用スクリーンショット
 | v1.0.0 | **最初の公開版** (2026-10-29、Release ワークフローの手動実行)。https://github.com/Plpp555/liquid-OS-Android-launcher/releases/tag/v1.0.0 、`LiquidLauncher-1.0.0.apk` (SHA-256 `220a0f9b…a1d1`)、署名証明書は非公開の鍵 (`f5ca2ccb…c6fe`) で、Secrets が正しく登録されていることを確認 |
 | 8267f6c / 4f27674 (PR #4) | リポジトリ名の変更 (`-aa` → `liquid-OS-Android-launcher`) に合わせてリンクを更新。テスト版 (debug) を専用のワークフロー「Android CI (debug)」(android-debug.yml) に分離。Android CI はビルドと lint の確認だけ |
 | fca4683 (PR #5) | **Dynamic Island 版 (テスト版)**: product flavor `standard` / `island`、`ui/island/DynamicIsland.kt` (カメラ穴を中心に配置、充電・再生中の音楽、ぽよん、Liquid Glass のポップアップ。タブレット・折りたたみでは出さない)、Island 版のテスト版 Artifact、`smoke_island.sh` と擬似メディア。設定画面の `taskAffinity` をアプリごとに (`${applicationId}.settings`。標準版・Island 版・debug を並べて入れたとき別のアプリの設定が開くのを防ぐ)。Release は標準版だけ |
-| (次のコミット) | **屈折の試作を作り直し**: 実機 (REDMAGIC) で BitmapShader 方式がガラスを黒くし、壁紙が描かれず残像が出たため、層 + RenderEffect 方式 (Kyant 版と同じ) に変更。メニュー・シート等は後ろのアイコンや文字も曲げて写す (`glassSource` / `LocalGlassSource`)。曲げる向きを内向きに修正。設定に「屈折 (試作)」スイッチ。スモークテストのメニュー・コントロールセンターのスクリーンショットを 720px に |
+| fd61c58 | **屈折の試作を作り直し**: 実機 (REDMAGIC) で BitmapShader 方式がガラスを黒くし、壁紙が描かれず残像が出たため、層 + RenderEffect 方式 (Kyant 版と同じ) に変更。メニュー・シート等は後ろのアイコンや文字も曲げて写す (`glassSource` / `LocalGlassSource`)。曲げる向きを内向きに修正。設定に「屈折 (試作)」スイッチ。スモークテストのメニュー・コントロールセンターのスクリーンショットを 720px に |
+| (次のコミット) | **表示から他社の名前を除く・Liquid Glass ボタン・バージョンとアップデートの画面** (ユーザーの指示): 「Siri からの提案」→「App の提案」など、iOS・Siri・Apple を含む表示文字を言い換え (情報画面の注記は「オープンソースのプロジェクト」と著作権表示・MIT License に)。設定画面のボタン・戻るボタン・確認ダイアログをbilalgursen/liquid-glass の GlassButton の動きの Liquid Glass ボタンに (`GlassButton.kt`、屈折とは別のスイッチ)。ルートに「バージョン」、その中に「アップデート」(GitHub Releases の最新の公開版と比べ、「アップデート可能」ならボタンで Releases のページを開く、それ以外は「最新です」)。名前は「LiqLass Launcher」。INTERNET 権限を追加し、README のプライバシーの記述を更新 |
 | 3e36877, 9d30289 | **Liquid Glass の縁の屈折を試作** (AGSL, Android 13+、標準版の debug のみ): Kyant0/AndroidLiquidGlass の SDF と縁のカーブ、bilalgursen/liquid-glass の 3 回読みの色分散を、このランチャーの事前ぼかし背景・フィル・リムと組み合わせた (6.5)。THIRD_PARTY_NOTICES.md 追加 |
 | v1.1.0 | **Dynamic Island 版を含む公開版** (2026-10-29、ユーザーの実機確認後に Release ワークフローの手動実行)。https://github.com/Plpp555/liquid-OS-Android-launcher/releases/tag/v1.1.0 、`LiquidLauncher-1.1.0.apk` (SHA-256 `3d97e222…6e20`)、`LiquidLauncherIsland-1.1.0.apk` (`735b5aba…b0b8`)、どちらも非公開の鍵 (`f5ca2ccb…c6fe`) |
 | 4a76103 (PR #5) | Release ワークフローで Dynamic Island 版も公開 (`LiquidLauncherIsland-<版>.apk`)、CHANGELOG に 1.1.0、README |
@@ -584,6 +618,8 @@ docs/screenshots.jpg  README 用スクリーンショット
   公開版に入れるときは THIRD_PARTY_NOTICES の内容をアプリ内 (設定の情報画面など) にも表示する。
   メニュー等は後ろのアイコンや文字も写す (実装済み)。ホーム画面の中のガラス (ドック等) の後ろは壁紙だけなので壁紙を使う。
 - フォルダ/メニューのアニメーション中のガラス背景の拡大率対応。
+- Liquid Glass ボタン・バージョン/アップデートの画面: ユーザーの実機確認後に main へマージ。公開するときは CHANGELOG に「INTERNET 権限を追加
+  (アップデートの確認だけに使う)」と書く。README の説明文にはまだ「iOS 27 スタイル」の表現が残っている (アプリの表示ではないので今回は変えていない)。
 - App ライブラリから直接ホームへドラッグ。
 - スマートスタック (ウィジェットの重ね) 。
 - Macrobenchmark による本物の baseline profile 生成。

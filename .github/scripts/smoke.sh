@@ -74,4 +74,16 @@ shot 12_home_tinted 4
 # 写真壁紙の位置調整
 crop_photo_test 13_photo
 
+# 設定の「バージョン」(LiqLass Launcher の見出し) と「アップデート」(GitHub Releases の最新版と比べる)。ボタンは Liquid Glass
+adb shell am start -W -f 0x10008000 -n "$PKG/com.aa.launcher.settings.SettingsActivity" --es route version
+SHOT_WIDTH=720 shot 14_version 5
+dump_texts version
+adb shell am start -W -f 0x10008000 -n "$PKG/com.aa.launcher.settings.SettingsActivity" --es route update
+SHOT_WIDTH=720 shot 15_update 5
+dump_texts update
+adb shell input keyevent KEYCODE_BACK
+sleep 1
+adb shell input keyevent KEYCODE_BACK
+adb shell input keyevent KEYCODE_HOME
+
 print_logs

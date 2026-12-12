@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Wallpaper
@@ -73,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aa.launcher.BuildConfig
 import com.aa.launcher.LauncherApp
 import com.aa.launcher.R
@@ -81,6 +83,7 @@ import com.aa.launcher.core.BackupManager
 import com.aa.launcher.core.BuiltinWallpapers
 import com.aa.launcher.core.SquircleShape
 import com.aa.launcher.core.SystemActions
+import com.aa.launcher.core.UpdateChecker
 import com.aa.launcher.service.NotificationState
 import com.aa.launcher.settings.BadgeStyle
 import com.aa.launcher.settings.ClearVariant
@@ -139,6 +142,8 @@ fun SettingsScreen(route: Route, nav: SettingsNav, isRoot: Boolean, onExit: () -
             Route.Accessibility -> AccessibilityContent(nav)
             Route.Backup -> BackupContent()
             Route.About -> AboutContent()
+            Route.Version -> VersionContent(nav)
+            Route.Update -> UpdateContent()
         }
     }
 }
@@ -188,6 +193,16 @@ private fun RootContent(nav: SettingsNav) {
         } else {
             ValueRow(stringResource(R.string.default_home), stringResource(R.string.status_on))
         }
+    }
+    // このランチャーの版とアップデート (端末の「デバイスについて」に当たる画面)
+    val update by UpdateChecker.state.collectAsStateWithLifecycle()
+    SettingsGroup {
+        NavRow(
+            stringResource(R.string.settings_version),
+            Icons.Rounded.PhoneAndroid,
+            IosColors.Cyan,
+            value = if (update is UpdateChecker.State.Available) stringResource(R.string.update_available) else BuildConfig.VERSION_NAME,
+        ) { nav.push(Route.Version) }
     }
 
     SettingsGroup {
@@ -339,6 +354,9 @@ private fun AppearanceContent(nav: SettingsNav) {
         SettingsGroup(footer = stringResource(R.string.glass_refraction_footer)) {
             SwitchRow(stringResource(R.string.glass_refraction), s.glassRefraction, { v -> nav.update { it.copy(glassRefraction = v) } })
         }
+    }
+    SettingsGroup(footer = stringResource(R.string.glass_buttons_footer)) {
+        SwitchRow(stringResource(R.string.glass_buttons), s.glassButtons, { v -> nav.update { it.copy(glassButtons = v) } })
     }
     SettingsGroup(header = stringResource(R.string.accent_color)) {
         ColorRow(stringResource(R.string.accent_color), IosColors.accents, s.accentColor) { c -> nav.update { it.copy(accentColor = c.toArgb()) } }

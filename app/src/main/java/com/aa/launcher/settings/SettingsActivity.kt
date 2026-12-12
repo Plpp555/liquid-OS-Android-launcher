@@ -60,6 +60,8 @@ sealed interface Route {
     data object Accessibility : Route
     data object Backup : Route
     data object About : Route
+    data object Version : Route
+    data object Update : Route
 
     companion object {
         fun fromKey(key: String?): Route? = when (key) {
@@ -79,6 +81,8 @@ sealed interface Route {
             "accessibility" -> Accessibility
             "backup" -> Backup
             "about" -> About
+            "version" -> Version
+            "update" -> Update
             else -> null
         }
     }
@@ -212,5 +216,7 @@ fun routeTitle(route: Route): String = androidx.compose.ui.res.stringResource(
         Route.Accessibility -> R.string.settings_accessibility
         Route.Backup -> R.string.settings_backup
         Route.About -> R.string.settings_about
+        Route.Version -> R.string.settings_version
+        Route.Update -> R.string.update
     },
 )
