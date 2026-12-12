@@ -131,7 +131,10 @@ fun AppIconImage(
                     Modifier
                 },
             )
-            .then(if (clear) Modifier.liquidGlass(shape, tint = if (spec.style == RenderStyle.CLEAR_DARK) Color.Black else Color.Unspecified, strength = 0.85f) else Modifier),
+            .then(
+                // アイコンはガラスの上 (フォルダ・検索結果など) に載ることが多く数も多いので、後ろの画面ではなく壁紙だけを写す
+                if (clear) Modifier.liquidGlass(shape, tint = if (spec.style == RenderStyle.CLEAR_DARK) Color.Black else Color.Unspecified, strength = 0.85f, seeThrough = false) else Modifier,
+            ),
     ) {
         if (bitmap != null) {
             Image(bitmap = bitmap, contentDescription = null, modifier = Modifier.fillMaxSize(), filterQuality = FilterQuality.Medium)

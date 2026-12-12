@@ -206,6 +206,8 @@
     <string name="search_store_for">“%1$s”を Play ストアで検索</string>
     <string name="no_results">結果なし</string>
     <string name="liquid_glass">Liquid Glass</string>
+    <string name="glass_refraction">屈折 (試作)</string>
+    <string name="glass_refraction_footer">ガラスの縁で、後ろの壁紙やアイコン、文字を曲げて写します。Android 13 以降のテスト版だけの機能です。</string>
     <string name="liquid_glass_footer">Liquid Glass の見た目を「クリア」と「色合い」から調整します。色合いに近づけるほど不透明度とコントラストが上がります (iOS 27 と同じオプションです)。</string>
     <string name="glass_clear">クリア</string>
     <string name="glass_tinted">色合い</string>

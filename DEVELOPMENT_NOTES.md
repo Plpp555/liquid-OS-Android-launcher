@@ -142,7 +142,7 @@ app/src/main/java/com/aa/launcher/
 └── ui/
     ├── theme/Theme.kt        LauncherTheme、LocalLauncherSettings、LocalIsDark、IosColors、アニメ速度ヘルパー
     ├── glass/Glass.kt        Liquid Glass (Modifier.liquidGlass / Node 実装)、GlassParams、glassFill、blurCompat
-    ├── glass/GlassRefraction.kt  縁の屈折と色の分散 (AGSL, Android 13+、試作: 標準版の debug のみ)
+    ├── glass/GlassRefraction.kt  縁の屈折と色の分散 (RenderEffect + AGSL, Android 13+、試作: 標準版の debug のみ)
     ├── common/Common.kt      AppIconImage、rememberIconSpec、バッジ、MinusBadge、ActionSheet、GlassSearchField 等
     ├── common/Controls.kt    IosSwitch、IosSlider、IosSegmented、HueBrush
     ├── home/                 ホーム画面
@@ -245,25 +245,39 @@ docs/screenshots.jpg  README 用スクリーンショット
 - `strength >= 1.4` は文字を載せるパネル (メニュー・シート・アラート等) とみなし、常に heavy 背景 + 不透明度の下限 (ライト 0.40 / ダーク 0.45) で可読性を保つ。
 - 「透明度を下げる」: 背景なしの不透明色。「コントラストを上げる」: 太く濃い縁。
 - システム壁紙が読めない (Android 13+ で多い) ときは `backdrop = null` で、半透明フィルのみ (位置更新も不要)。
-- **縁の屈折 (試作, `GlassRefraction.kt`)**: Android 13 以降 (RuntimeShader) で、背景の写し込みをシェーダに置き換える。
-  - 有効なのは **標準版 (ノッチなし) の debug ビルドだけ** (`BuildConfig.DEBUG && !DYNAMIC_ISLAND`)。公開版・Island 版・Android 12 以下はこれまでの描き方。
-    シェーダの作成に失敗したら `GlassRefraction.enabled = false` にして以後これまでの描き方に戻す。
+- **縁の屈折 (試作, `GlassRefraction.kt`)**: Android 13 以降で、ガラスの後ろを GraphicsLayer に描き、その層に RenderEffect (ぼかし → AGSL のレンズ) をかける。
+  - 有効なのは **標準版 (ノッチなし) の debug ビルドだけ** (`RefractionSupport.available` = `BuildConfig.DEBUG && !DYNAMIC_ISLAND` かつ API 33+)。
+    公開版・Island 版・Android 12 以下はこれまでの描き方。シェーダの作成に失敗したら以後これまでの描き方に戻す。
+    設定 → 外観の「屈折 (試作)」(`glassRefraction`、既定オン) で切り替えられる (使えるビルド・端末でだけ表示)。
+  - **画像をシェーダから直接読まない**: 最初の試作 (3e36877/9d30289) は BitmapShader (HARDWARE ビットマップ) を RuntimeShader の子にして描いたが、
+    実機 (REDMAGIC) でガラスが黒くなり、壁紙も描かれず画面に残像が出た (エミュレータでは正常)。層 + RenderEffect の方式は
+    Kyant0/AndroidLiquidGlass と同じで、システム UI のぼかしと同じ仕組み (RenderNode の RenderEffect)。
+  - 2 種類の描き方:
+    - **ホーム画面の上に重なるガラス** (メニュー・シート・コントロールセンター・フォルダ・検索など、`Overlays` の中):
+      LauncherScreen で壁紙とホーム画面を `Modifier.glassSource(screenSource)` で 1 つの層に記録し、`LocalGlassSource` で渡す。
+      ガラスはその層の自分の位置の部分を、ぼかし半径の分だけ広く写し (`drawScreenGlass`)、ぼかし (4〜36dp、heavyMix で補間) → レンズをかける。
+      **後ろのアイコンや文字も曲がって見える**。後ろの画面が変わると層を通して自動で反映され、位置が変わったときだけ写す範囲を描き直す。
+    - **ホーム画面の中のガラス** (ドック・ウィジェット・フォルダ・アイコン・検索ボタン): 後ろは壁紙だけなので、事前に作った
+      light/heavy を層の左右に並べて描き (`drawWallpaperGlass`)、レンズのシェーダが縁からの距離に応じて混ぜながら曲げる。毎フレームのぼかしはしない。
+  - **循環の防止**: 層の中身 (壁紙とホーム画面) の側には `LocalGlassSource` を渡さない (自分を含む層を読むと描画が循環する)。
+    ガラスの上に載るガラス (クリアのアイコン `seeThrough = false`、ウィジェットのプレビュー・持ち上げたアイテム `NoGlassSource`、
+    ページのサムネイル内) は壁紙だけを写す。アイコンは数が多いので、毎フレームのぼかしを避ける意味もある。
   - 参考にした 2 つの公開プロジェクトから使えるところだけ取り入れた (表記は `THIRD_PARTY_NOTICES.md`):
-    - Kyant0/AndroidLiquidGlass (Apache-2.0): 角丸四角の SDF と勾配、縁の円弧カーブ (`1 - sqrt(1 - t²)`)、角で勾配を 1.5 倍の半径で取る工夫。
+    - Kyant0/AndroidLiquidGlass (Apache-2.0): 層に描いて RenderEffect をかける方式、角丸四角の SDF と勾配、縁の円弧カーブ (`1 - sqrt(1 - t²)`)、
+      **内側へ曲げる向き** (最初の試作は外向きで逆だった)、角で勾配を 1.5 倍の半径で取る工夫。
     - bilalgursen/liquid-glass (MIT): 色の分散を R/G/B の 3 回読みで行う方式 (Kyant 版は 7 回読み)、縁ではぼかしを弱める考え方 (frostEdge)。
-  - このランチャーの方が良いところは残した: ぼかしは事前に作った light/heavy を読む (参考は毎回 32 回読みのぼかし)、
-    フィル・上部の光・内側の光・リムは Compose 側のまま、位置が変わったときだけ値を入れ直し静止中は計算しない。
-  - 1 画素の読み込み: 内側 (縁から bendHeight より内) は 2 回、縁の帯は 6 回。
-  - 縁の帯では強ぼかし (heavy) の割合を `heavyMix × (1 − edgeClear × t²)` に下げる (t: 縁で 1、帯の内側で 0)。
+  - このランチャーの方が良いところは残した: 壁紙だけのガラスは事前に作った light/heavy を使う (参考は毎回ぼかし)、
+    フィル・上部の光・内側の光・リムは Compose 側のまま、効果は形や設定が変わったときだけ作り直す (`EffectKey`)、静止中は何も計算しない。
+  - 縁の帯では強ぼかし (heavy) の割合を `heavyMix × (1 − edgeClear × t²)` に下げる (t: 縁で 1、帯の内側で 0。壁紙だけのガラスのみ)。
     既定の透明度では背景がほぼ heavy なので、これがないと曲がりがほとんど見えない。edgeClear は 0.55 (文字を載せるパネルは 0.3)。
     0.85・1.3 乗も試したが、ドックのような低い要素では帯全体がくっきりして輪のように見えたため 2 乗にした。
   - 確認方法: ローカルで AGP は動かないが、skia-python (`pip install skia-python`、要 libegl1) の `RuntimeEffect.MakeForShader` で
     同じシェーダ文字列をコンパイル・描画して旧方式と見比べられる (Android の AGSL は Skia の SkSL)。
     uniform に Python の int を渡すと float として扱われず値が壊れるので、必ず float にする。
+    エミュレータ (swiftshader) では最初の試作の不具合が再現しなかったので、**実機での確認が必須**。
   - 値: bendHeight = min(短辺/2, 16dp)、bendAmount = bendHeight × 1.6 (文字を載せるパネルは 1.1)、分散 0.18 (コントラストを上げる設定では 0)、
     縁の光 (フレネル) はライト 0.12 / ダーク 0.08 にクリア寄りほど強める係数。左上からの光を受ける側を強める。
   - スーパー楕円 (フォルダ) は短辺 × 0.22 の角丸四角として曲げ方を決め、形そのものは従来どおり path で切り抜く。
-  - 背後のアイコンや文字は曲げない (壁紙だけ。画面の中身を毎フレーム写し取る必要があり負担が大きいため、現段階ではしない)。
 
 ### 6.6 壁紙 (core/Wallpapers.kt)
 - ソース: BUILTIN (コード生成のグラデーション 8 種、画面の 1/2 解像度で生成) / CUSTOM (写真) / SYSTEM (ウィンドウ越しに表示)。
@@ -434,7 +448,8 @@ docs/screenshots.jpg  README 用スクリーンショット
 
 ## 9. 既知の不具合・注意点
 
-- 縁の屈折 (試作) はエミュレータでのみ確認。実機での見た目・負荷 (特に低価格の端末) は未確認。
+- 縁の屈折 (試作) の最初の方式 (BitmapShader) は実機 (REDMAGIC) でガラスが黒くなり、壁紙が描かれず残像が出た。層 + RenderEffect に作り直した版の
+  実機での見た目・負荷 (特に低価格の端末) は未確認。おかしいときは設定 → 外観の「屈折 (試作)」をオフにすると従来の描き方に戻る。
 - 実機での検証は未実施 (エミュレータのみ)。特に以下はエミュレータで未確認:
   通知バッジ、メディア操作、App ロック/非表示の認証フロー、AppWidget の追加、バックアップ/復元、アイコンパック、リフレッシュレート切替 (エミュレータは 60Hz 固定)。
 - フォルダやメニューの拡大/縮小アニメーション中、ガラスの背景位置は拡大率を考慮しない (一瞬ずれる程度)。
@@ -492,7 +507,8 @@ docs/screenshots.jpg  README 用スクリーンショット
 | v1.0.0 | **最初の公開版** (2026-10-29、Release ワークフローの手動実行)。https://github.com/Plpp555/liquid-OS-Android-launcher/releases/tag/v1.0.0 、`LiquidLauncher-1.0.0.apk` (SHA-256 `220a0f9b…a1d1`)、署名証明書は非公開の鍵 (`f5ca2ccb…c6fe`) で、Secrets が正しく登録されていることを確認 |
 | 8267f6c / 4f27674 (PR #4) | リポジトリ名の変更 (`-aa` → `liquid-OS-Android-launcher`) に合わせてリンクを更新。テスト版 (debug) を専用のワークフロー「Android CI (debug)」(android-debug.yml) に分離。Android CI はビルドと lint の確認だけ |
 | fca4683 (PR #5) | **Dynamic Island 版 (テスト版)**: product flavor `standard` / `island`、`ui/island/DynamicIsland.kt` (カメラ穴を中心に配置、充電・再生中の音楽、ぽよん、Liquid Glass のポップアップ。タブレット・折りたたみでは出さない)、Island 版のテスト版 Artifact、`smoke_island.sh` と擬似メディア。設定画面の `taskAffinity` をアプリごとに (`${applicationId}.settings`。標準版・Island 版・debug を並べて入れたとき別のアプリの設定が開くのを防ぐ)。Release は標準版だけ |
-| (次のコミット) | **Liquid Glass の縁の屈折を試作** (AGSL, Android 13+、標準版の debug のみ): Kyant0/AndroidLiquidGlass の SDF と縁のカーブ、bilalgursen/liquid-glass の 3 回読みの色分散を、このランチャーの事前ぼかし背景・フィル・リムと組み合わせた (6.5)。THIRD_PARTY_NOTICES.md 追加 |
+| (次のコミット) | **屈折の試作を作り直し**: 実機 (REDMAGIC) で BitmapShader 方式がガラスを黒くし、壁紙が描かれず残像が出たため、層 + RenderEffect 方式 (Kyant 版と同じ) に変更。メニュー・シート等は後ろのアイコンや文字も曲げて写す (`glassSource` / `LocalGlassSource`)。曲げる向きを内向きに修正。設定に「屈折 (試作)」スイッチ。スモークテストのメニュー・コントロールセンターのスクリーンショットを 720px に |
+| 3e36877, 9d30289 | **Liquid Glass の縁の屈折を試作** (AGSL, Android 13+、標準版の debug のみ): Kyant0/AndroidLiquidGlass の SDF と縁のカーブ、bilalgursen/liquid-glass の 3 回読みの色分散を、このランチャーの事前ぼかし背景・フィル・リムと組み合わせた (6.5)。THIRD_PARTY_NOTICES.md 追加 |
 | v1.1.0 | **Dynamic Island 版を含む公開版** (2026-10-29、ユーザーの実機確認後に Release ワークフローの手動実行)。https://github.com/Plpp555/liquid-OS-Android-launcher/releases/tag/v1.1.0 、`LiquidLauncher-1.1.0.apk` (SHA-256 `3d97e222…6e20`)、`LiquidLauncherIsland-1.1.0.apk` (`735b5aba…b0b8`)、どちらも非公開の鍵 (`f5ca2ccb…c6fe`) |
 | 4a76103 (PR #5) | Release ワークフローで Dynamic Island 版も公開 (`LiquidLauncherIsland-<版>.apk`)、CHANGELOG に 1.1.0、README |
 | 5b1031d (PR #5) | **実機で再生中の音楽が島に出ない問題を修正**: すべてのセッションの状態変化を受け取って選び直す、通知アクセスがあれば起動時から監視 (リスナーが切れていたら再接続を頼む)、曲の情報がなくても再生中なら表示。Island 版の通知アクセス・ユーザー補助の一覧の名前を標準版と区別。スモークテストに再現手順 |
@@ -565,7 +581,8 @@ docs/screenshots.jpg  README 用スクリーンショット
 優先度中:
 - 写真壁紙の位置/拡大調整、ロック画面と別の壁紙。
 - Liquid Glass の屈折表現 (RuntimeShader, API 33+) — 標準版の debug で試作中 (6.5)。ユーザーの確認後、公開版・Island 版への展開を判断する。
-  公開版に入れるときは THIRD_PARTY_NOTICES の内容をアプリ内 (設定の情報画面など) にも表示する。背後のアイコンまで曲げるのはその後の段階。
+  公開版に入れるときは THIRD_PARTY_NOTICES の内容をアプリ内 (設定の情報画面など) にも表示する。
+  メニュー等は後ろのアイコンや文字も写す (実装済み)。ホーム画面の中のガラス (ドック等) の後ろは壁紙だけなので壁紙を使う。
 - フォルダ/メニューのアニメーション中のガラス背景の拡大率対応。
 - App ライブラリから直接ホームへドラッグ。
 - スマートスタック (ウィジェットの重ね) 。

@@ -75,6 +75,7 @@ import com.aa.launcher.ui.common.AppIconImage
 import com.aa.launcher.ui.common.onGlass
 import com.aa.launcher.ui.common.rememberPlainIconSpec
 import com.aa.launcher.ui.common.sheetDivider
+import com.aa.launcher.ui.glass.NoGlassSource
 import com.aa.launcher.ui.glass.liquidGlass
 import com.aa.launcher.ui.today.WidgetContent
 import com.aa.launcher.ui.theme.LocalLauncherSettings
@@ -125,12 +126,15 @@ private fun MenuContent(vm: LauncherViewModel, state: ContextMenuState) {
             .offset { IntOffset(bounds.left.roundToInt(), bounds.top.roundToInt()) }
             .size(w, h),
     ) {
-        when (val t = state.target) {
-            is MenuTarget.HomeApp -> AppIconImage(t.item.app, w)
-            is MenuTarget.FolderApp -> AppIconImage(t.appId, w)
-            is MenuTarget.LibraryApp -> AppIconImage(t.appId, w)
-            is MenuTarget.Folder -> FolderIcon(t.item, w)
-            is MenuTarget.Widget -> WidgetContent(t.item, Modifier.fillMaxSize(), interactive = false)
+        // ホーム画面にあるときと同じ見た目にするため、壁紙だけを写す
+        NoGlassSource {
+            when (val t = state.target) {
+                is MenuTarget.HomeApp -> AppIconImage(t.item.app, w)
+                is MenuTarget.FolderApp -> AppIconImage(t.appId, w)
+                is MenuTarget.LibraryApp -> AppIconImage(t.appId, w)
+                is MenuTarget.Folder -> FolderIcon(t.item, w)
+                is MenuTarget.Widget -> WidgetContent(t.item, Modifier.fillMaxSize(), interactive = false)
+            }
         }
     }
 

@@ -1,12 +1,19 @@
 package com.aa.launcher.ui.glass
 
-import android.graphics.RectF
 import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
@@ -19,20 +26,24 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -41,6 +52,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.aa.launcher.core.Backdrop
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -53,11 +65,75 @@ data class GlassParams(
     val reduceTransparency: Boolean = false,
     val increaseContrast: Boolean = false,
     val wallpaperTint: Color = Color.Unspecified,
+    /** 縁の屈折 (試作, Android 13 以降)。設定のスイッチ。使えないビルド・端末では無視される。 */
+    val refraction: Boolean = true,
 )
 
 val LocalBackdrop = compositionLocalOf<Backdrop?> { null }
 val LocalScreenSize = compositionLocalOf { IntSize(1, 1) }
 val LocalGlassParams = compositionLocalOf { GlassParams() }
+
+/**
+ * ガラスの後ろにある画面 (壁紙とホーム画面) を記録した層。メニュー・シート・コントロールセンターなど、
+ * ホーム画面の上に重なるガラスだけに渡す (LocalGlassSource)。ホーム画面の中のガラスは壁紙だけを使う。
+ * ガラスが自分を含む層を読むと描画が循環するので、層の中身の側には決して渡さないこと。
+ */
+@Stable
+class GlassSource internal constructor(internal val layer: GraphicsLayer) {
+    /** 層を記録した場所 (ルート座標)。ガラスの位置との差で、層のどこを写すかを決める。 */
+    internal var origin by mutableStateOf(Offset.Zero)
+
+    /** 層の大きさ。ぼかしのために広く写す範囲を、この中に収める (外は透明なので、縁が薄くなる)。 */
+    internal var size by mutableStateOf(IntSize.Zero)
+}
+
+val LocalGlassSource = staticCompositionLocalOf<GlassSource?> { null }
+
+/** 屈折が使えるとき (Android 13 以降・試作が有効・設定がオン) だけ層を用意する。それ以外は null で、何も記録しない。 */
+@Composable
+fun rememberGlassSource(enabled: Boolean): GlassSource? {
+    if (!enabled || !RefractionSupport.available) return null
+    val layer = rememberGraphicsLayer()
+    return remember(layer) { GlassSource(layer) }
+}
+
+/** この中身を [source] に記録する (中身はそのまま表示される)。source が null なら何もしない。 */
+fun Modifier.glassSource(source: GlassSource?): Modifier =
+    if (source == null) this else this.then(GlassSourceElement(source))
+
+/** 中のガラスに後ろの画面を読ませない (ガラスの上に載っているガラス: プレビューやサムネイルなど)。壁紙だけを写す。 */
+@Composable
+fun NoGlassSource(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalGlassSource provides null, content = content)
+}
+
+private data class GlassSourceElement(val source: GlassSource) : ModifierNodeElement<GlassSourceNode>() {
+    override fun create() = GlassSourceNode(source)
+
+    override fun update(node: GlassSourceNode) {
+        node.source = source
+        node.invalidateDraw()
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "glassSource"
+    }
+}
+
+private class GlassSourceNode(var source: GlassSource) : Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode {
+    override fun ContentDrawScope.draw() {
+        // 中身を層に記録して、その層を表示する (記録は 1 回。ガラスは同じ層を参照するので、中身の変化は自動で反映される)
+        val layer = source.layer
+        layer.record { this@draw.drawContent() }
+        drawLayer(layer)
+    }
+
+    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
+        val p = coordinates.positionInRoot()
+        if (p != source.origin) source.origin = p
+        if (coordinates.size != source.size) source.size = coordinates.size
+    }
+}
 
 /** この strength 以上は文字を載せるパネル (メニュー・シートなど)。読みやすさのため最低限の不透明度を保つ。 */
 private const val TEXT_PANEL_STRENGTH = 1.4f
@@ -97,12 +173,16 @@ fun glassFill(params: GlassParams, tint: Color = Color.Unspecified, strength: Fl
  * Liquid Glass 風の素材を背景に描く。
  * - 背後の壁紙を写し込む (クリア寄り: 弱ぼかし / 色合い寄り: 強ぼかし を連続的に混ぜる)
  * - 透明度スライダーに応じた白/黒のフィル、上部のハイライト、縁の光 (スペキュラーリム)
+ * - 試作 (Android 13 以降): 縁で背景が曲がり色が分かれる (GlassRefraction)。ホーム画面の上に重なるガラス
+ *   ([seeThrough] が true で LocalGlassSource があるとき) は、壁紙だけでなく後ろのアイコンや文字も写す
  *
  * 性能面:
  * - Modifier.Node 実装で、位置が変わったときだけ再描画する (静止中は一切再計算しない)
- * - パスやブラシはサイズが変わるまでキャッシュする
+ * - パスやブラシ、屈折の効果はサイズや設定が変わるまでキャッシュする
  * - ガラス自身と中身をそれぞれ独立したレイヤーにし、中身 (時計の文字など) の更新でガラスを描き直さず、
  *   ガラスの位置更新 (スクロール中) で中身を描き直さない
+ *
+ * @param seeThrough false なら後ろの画面を写さず壁紙だけを使う (ガラスの上に載るアイコンなど)
  */
 @Composable
 fun Modifier.liquidGlass(
@@ -110,6 +190,7 @@ fun Modifier.liquidGlass(
     tint: Color = Color.Unspecified,
     strength: Float = 1f,
     rim: Boolean = true,
+    seeThrough: Boolean = true,
 ): Modifier {
     val element = LiquidGlassElement(
         shape = shape,
@@ -119,6 +200,7 @@ fun Modifier.liquidGlass(
         backdrop = LocalBackdrop.current,
         screen = LocalScreenSize.current,
         params = LocalGlassParams.current,
+        source = if (seeThrough) LocalGlassSource.current else null,
     )
     return this
         .graphicsLayer()
@@ -134,10 +216,11 @@ private data class LiquidGlassElement(
     val backdrop: Backdrop?,
     val screen: IntSize,
     val params: GlassParams,
+    val source: GlassSource?,
 ) : ModifierNodeElement<LiquidGlassNode>() {
-    override fun create() = LiquidGlassNode(shape, tint, strength, rim, backdrop, screen, params)
+    override fun create() = LiquidGlassNode(shape, tint, strength, rim, backdrop, screen, params, source)
 
-    override fun update(node: LiquidGlassNode) = node.update(shape, tint, strength, rim, backdrop, screen, params)
+    override fun update(node: LiquidGlassNode) = node.update(shape, tint, strength, rim, backdrop, screen, params, source)
 
     override fun InspectorInfo.inspectableProperties() {
         name = "liquidGlass"
@@ -152,6 +235,7 @@ private class LiquidGlassNode(
     var backdrop: Backdrop?,
     var screen: IntSize,
     var params: GlassParams,
+    var source: GlassSource?,
 ) : Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode {
 
     private var origin = Offset.Zero
@@ -170,11 +254,16 @@ private class LiquidGlassNode(
     private var innerGlowWidth = 0f
     private var heavyMix = 1f
 
-    // 縁の屈折 (Android 13 以降・試作)。使えない端末やビルドでは null のまま、これまでの描き方になる
+    // 縁の屈折 (Android 13 以降・試作)。使えない端末・ビルド・設定では null のまま、これまでの描き方になる
     private var refraction: Any? = null
+    private var glassLayer: GraphicsLayer? = null
     private val radii = FloatArray(4)
-    private val lightDst = RectF()
-    private val heavyDst = RectF()
+    private var bendHeight = 0f
+    private var bendAmount = 0f
+    private var split = 0f
+    private var edgeClear = 0f
+    private var edgeLight = 0f
+    private var blurRadius = 0f
 
     fun update(
         shape: Shape,
@@ -184,6 +273,7 @@ private class LiquidGlassNode(
         backdrop: Backdrop?,
         screen: IntSize,
         params: GlassParams,
+        source: GlassSource?,
     ) {
         this.shape = shape
         this.tint = tint
@@ -192,8 +282,14 @@ private class LiquidGlassNode(
         this.backdrop = backdrop
         this.screen = screen
         this.params = params
+        this.source = source
         cacheValid = false
         invalidateDraw()
+    }
+
+    override fun onDetach() {
+        glassLayer?.let { requireGraphicsContext().releaseGraphicsLayer(it) }
+        glassLayer = null
     }
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
@@ -201,7 +297,7 @@ private class LiquidGlassNode(
         if (p != origin) {
             origin = p
             // 背景を写し込むときだけ位置に依存する
-            if (backdrop != null && !params.reduceTransparency) invalidateDraw()
+            if ((backdrop != null || source != null) && !params.reduceTransparency) invalidateDraw()
         }
     }
 
@@ -257,17 +353,16 @@ private class LiquidGlassNode(
     }
 
     /**
-     * 縁の屈折の準備 (Android 13 以降、試作が有効なときだけ)。シェーダは要素ごとに 1 度だけ作り、値はサイズや設定が変わったときだけ入れ直す。
+     * 縁の屈折の準備 (Android 13 以降、試作が有効で設定がオンのときだけ)。効果を決める値だけをここで計算する。
      * 曲がる帯の幅は短い辺の半分か 16dp の小さい方。文字を載せるパネルは曲がりを弱めて読みやすさを保つ。
      */
     private fun ContentDrawScope.setupRefraction(outline: Outline, clearness: Float) {
         if (Build.VERSION.SDK_INT < 33) return
-        if (!GlassRefraction.enabled || backdrop == null || params.reduceTransparency) {
+        if (!params.refraction || params.reduceTransparency || !RefractionSupport.available) {
             refraction = null
             return
         }
-        val r = (refraction as? GlassRefraction) ?: GlassRefraction.createOrNull() ?: return
-        refraction = r
+        refraction = (refraction as? GlassRefraction) ?: RefractionSupport.createOrNull() ?: return
         when (outline) {
             is Outline.Rounded -> outline.roundRect.let {
                 radii[0] = it.topLeftCornerRadius.x
@@ -281,20 +376,15 @@ private class LiquidGlassNode(
         }
         val halfMin = min(size.width, size.height) / 2f
         for (i in 0..3) radii[i] = radii[i].coerceIn(0f, halfMin)
-        val bendHeight = min(halfMin, 16.dp.toPx())
         val panel = strength >= TEXT_PANEL_STRENGTH
-        r.setShape(
-            width = size.width,
-            height = size.height,
-            radii = radii,
-            bendHeight = bendHeight,
-            bendAmount = bendHeight * (if (panel) 1.1f else 1.6f),
-            split = if (params.increaseContrast) 0f else 0.18f,
-            heavyMix = heavyMix,
-            // 文字を載せるパネルは縁の近くにも文字が来るので、ぼかしを弱めすぎない
-            edgeClear = if (panel) 0.3f else 0.55f,
-            edgeLight = (if (params.dark) 0.08f else 0.12f) * (0.7f + 0.6f * clearness),
-        )
+        bendHeight = min(halfMin, 16.dp.toPx())
+        bendAmount = bendHeight * (if (panel) 1.1f else 1.6f)
+        split = if (params.increaseContrast) 0f else 0.18f
+        // 文字を載せるパネルは縁の近くにも文字が来るので、ぼかしを弱めすぎない
+        edgeClear = if (panel) 0.3f else 0.55f
+        edgeLight = (if (params.dark) 0.08f else 0.12f) * (0.7f + 0.6f * clearness)
+        // 後ろの画面を写すときのぼかし (壁紙の弱ぼかし ≒ 4dp、強ぼかし ≒ 36dp に相当)
+        blurRadius = lerp(4.dp.toPx(), 36.dp.toPx(), heavyMix)
     }
 
     /**
@@ -312,16 +402,92 @@ private class LiquidGlassNode(
         return IntOffset(left.roundToInt(), top.roundToInt()) to IntSize(w.roundToInt(), h.roundToInt())
     }
 
-    /** coverPlacement と同じ置き方を、小数のまま RectF に入れる (屈折シェーダ用)。 */
-    private fun coverRect(image: ImageBitmap, out: RectF) {
-        val sw = screen.width.toFloat()
-        val sh = screen.height.toFloat()
-        val scale = max(sw / image.width, sh / image.height)
-        val w = image.width * scale
-        val h = image.height * scale
-        val left = (sw - w) / 2f - origin.x
-        val top = (sh - h) / 2f - origin.y
-        out.set(left, top, left + w, top + h)
+    private fun DrawScope.drawCover(image: ImageBitmap, alpha: Float = 1f) {
+        val (dst, dstSize) = coverPlacement(image)
+        drawImage(
+            image = image,
+            srcOffset = IntOffset.Zero,
+            srcSize = IntSize(image.width, image.height),
+            dstOffset = dst,
+            dstSize = dstSize,
+            alpha = alpha,
+            filterQuality = FilterQuality.Medium,
+        )
+    }
+
+    private fun obtainLayer(): GraphicsLayer =
+        glassLayer ?: requireGraphicsContext().createGraphicsLayer().also { glassLayer = it }
+
+    private fun effectKey(originX: Float, originY: Float, heavyOffset: Float, mix: Float, clear: Float, blur: Float) = EffectKey(
+        originX = originX,
+        originY = originY,
+        width = cacheSize.width,
+        height = cacheSize.height,
+        r0 = radii[0],
+        r1 = radii[1],
+        r2 = radii[2],
+        r3 = radii[3],
+        bendHeight = bendHeight,
+        bendAmount = bendAmount,
+        split = split,
+        heavyOffset = heavyOffset,
+        heavyMix = mix,
+        edgeClear = clear,
+        edgeLight = edgeLight,
+        blurRadius = blur,
+    )
+
+    /**
+     * 壁紙だけが後ろにあるガラス (ホーム画面の中)。弱ぼかしを層の左、強ぼかしを右に並べて描き、
+     * シェーダが縁からの距離に応じて混ぜながら曲げる。毎フレームのぼかしはしない。
+     */
+    @RequiresApi(33)
+    private fun DrawScope.drawWallpaperGlass(r: GlassRefraction, bd: Backdrop) {
+        val layer = obtainLayer()
+        val w = ceil(size.width).toInt().coerceAtLeast(1)
+        val h = ceil(size.height).toInt().coerceAtLeast(1)
+        val twoCopies = heavyMix > 0.001f
+        val copyX = if (twoCopies) w + 4 else 0
+        layer.record(size = IntSize(if (twoCopies) copyX + w else w, h)) {
+            clipRect(0f, 0f, w.toFloat(), h.toFloat()) { drawCover(bd.light) }
+            if (twoCopies) {
+                translate(copyX.toFloat(), 0f) {
+                    clipRect(0f, 0f, w.toFloat(), h.toFloat()) { drawCover(bd.heavy) }
+                }
+            }
+        }
+        layer.topLeft = IntOffset.Zero
+        layer.renderEffect = r.effect(
+            effectKey(0f, 0f, copyX.toFloat(), if (twoCopies) heavyMix else 0f, edgeClear, 0f),
+        )
+        drawLayer(layer)
+    }
+
+    /**
+     * ホーム画面の上に重なるガラス。後ろの画面 (壁紙とアイコン・文字) を記録した層を、ぼかしの分だけ広く写してから
+     * ぼかして曲げる。位置が変わったときだけ写す範囲を描き直し、後ろの画面の変化は層を通して自動で反映される。
+     */
+    @RequiresApi(33)
+    private fun DrawScope.drawScreenGlass(r: GlassRefraction, src: GlassSource) {
+        val layer = obtainLayer()
+        val pad = ceil(blurRadius).toInt()
+        val sourceOrigin = src.origin
+        val sourceSize = src.size
+        val dx = origin.x - sourceOrigin.x
+        val dy = origin.y - sourceOrigin.y
+        val w = ceil(size.width).toInt().coerceAtLeast(1)
+        val h = ceil(size.height).toInt().coerceAtLeast(1)
+        // ぼかしのために広く写す幅。画面の外 (透明) まで写すと縁が薄くなるので、画面の端までにする (端ではぼかしが端の色を伸ばす)
+        val padL = dx.toInt().coerceIn(0, pad)
+        val padT = dy.toInt().coerceIn(0, pad)
+        val padR = (sourceSize.width - (dx.toInt() + w)).coerceIn(0, pad)
+        val padB = (sourceSize.height - (dy.toInt() + h)).coerceIn(0, pad)
+        layer.record(size = IntSize(w + padL + padR, h + padT + padB)) {
+            translate(padL - dx, padT - dy) { drawLayer(src.layer) }
+        }
+        layer.topLeft = IntOffset(-padL, -padT)
+        layer.renderEffect = r.effect(effectKey(padL.toFloat(), padT.toFloat(), 0f, 0f, 0f, blurRadius))
+        drawLayer(layer)
     }
 
     override fun ContentDrawScope.draw() {
@@ -329,38 +495,15 @@ private class LiquidGlassNode(
         val bd = backdrop
         val reduce = params.reduceTransparency
         val refr = refraction
+        val src = source
         clipPath(path) {
-            if (bd != null && !reduce && refr != null && Build.VERSION.SDK_INT >= 33) {
-                // 縁で曲がり色が分かれる背景 (弱/強ぼかしの混ぜ合わせもシェーダ内で行う)
-                refr as GlassRefraction
-                coverRect(bd.light, lightDst)
-                coverRect(bd.heavy, heavyDst)
-                refr.setBackdrop(bd.light.asAndroidBitmap(), lightDst, bd.heavy.asAndroidBitmap(), heavyDst)
-                drawIntoCanvas { refr.draw(it.nativeCanvas, size.width, size.height) }
+            if (refr != null && src != null && Build.VERSION.SDK_INT >= 33) {
+                drawScreenGlass(refr as GlassRefraction, src)
+            } else if (refr != null && bd != null && Build.VERSION.SDK_INT >= 33) {
+                drawWallpaperGlass(refr as GlassRefraction, bd)
             } else if (bd != null && !reduce) {
-                if (heavyMix < 0.999f) {
-                    val (dst, dstSize) = coverPlacement(bd.light)
-                    drawImage(
-                        image = bd.light,
-                        srcOffset = IntOffset.Zero,
-                        srcSize = IntSize(bd.light.width, bd.light.height),
-                        dstOffset = dst,
-                        dstSize = dstSize,
-                        filterQuality = FilterQuality.Medium,
-                    )
-                }
-                if (heavyMix > 0.001f) {
-                    val (dst, dstSize) = coverPlacement(bd.heavy)
-                    drawImage(
-                        image = bd.heavy,
-                        srcOffset = IntOffset.Zero,
-                        srcSize = IntSize(bd.heavy.width, bd.heavy.height),
-                        dstOffset = dst,
-                        dstSize = dstSize,
-                        alpha = heavyMix,
-                        filterQuality = FilterQuality.Medium,
-                    )
-                }
+                if (heavyMix < 0.999f) drawCover(bd.light)
+                if (heavyMix > 0.001f) drawCover(bd.heavy, alpha = heavyMix)
             }
             drawRect(fill)
             sheen?.let { drawRect(it) }

@@ -104,6 +104,7 @@ import com.aa.launcher.ui.common.HueBrush
 import com.aa.launcher.ui.common.colorToHsv
 import com.aa.launcher.ui.common.hsvColor
 import com.aa.launcher.ui.common.rememberPlainIconSpec
+import com.aa.launcher.ui.glass.RefractionSupport
 import com.aa.launcher.ui.theme.IosColors
 import com.aa.launcher.ui.theme.LocalLauncherSettings
 import kotlinx.coroutines.Dispatchers
@@ -332,6 +333,12 @@ private fun AppearanceContent(nav: SettingsNav) {
             startLabel = stringResource(R.string.glass_clear),
             endLabel = stringResource(R.string.glass_tinted),
         )
+    }
+    // 縁の屈折 (試作)。使えるビルド・端末 (標準版のテスト版、Android 13 以降) でだけ表示する
+    if (RefractionSupport.available) {
+        SettingsGroup(footer = stringResource(R.string.glass_refraction_footer)) {
+            SwitchRow(stringResource(R.string.glass_refraction), s.glassRefraction, { v -> nav.update { it.copy(glassRefraction = v) } })
+        }
     }
     SettingsGroup(header = stringResource(R.string.accent_color)) {
         ColorRow(stringResource(R.string.accent_color), IosColors.accents, s.accentColor) { c -> nav.update { it.copy(accentColor = c.toArgb()) } }

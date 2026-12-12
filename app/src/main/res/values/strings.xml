@@ -208,6 +208,8 @@
     <string name="search_store_for">Search Play Store for “%1$s”</string>
     <string name="no_results">No Results</string>
     <string name="liquid_glass">Liquid Glass</string>
+    <string name="glass_refraction">Refraction (preview)</string>
+    <string name="glass_refraction_footer">Bends the wallpaper, icons and text behind the glass at its edges. Only in test builds on Android 13 and later.</string>
     <string name="liquid_glass_footer">Choose between a clear and a tinted look for Liquid Glass. The tinted look increases opacity and contrast — the same option as iOS 27.</string>
     <string name="glass_clear">Clear</string>
     <string name="glass_tinted">Tinted</string>

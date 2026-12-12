@@ -1,133 +1,122 @@
 package com.aa.launcher.ui.glass
 
-import android.graphics.Bitmap
-import android.graphics.BitmapShader
-import android.graphics.Canvas
-import android.graphics.Matrix
-import android.graphics.Paint
-import android.graphics.RectF
+import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.graphics.Shader
+import android.os.Build
+import android.util.Log
 import androidx.annotation.RequiresApi
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import com.aa.launcher.BuildConfig
 
+/** 効果を決める値。同じなら前回の RenderEffect を使い回す。 */
+internal data class EffectKey(
+    val originX: Float,
+    val originY: Float,
+    val width: Float,
+    val height: Float,
+    val r0: Float,
+    val r1: Float,
+    val r2: Float,
+    val r3: Float,
+    val bendHeight: Float,
+    val bendAmount: Float,
+    val split: Float,
+    val heavyOffset: Float,
+    val heavyMix: Float,
+    val edgeClear: Float,
+    val edgeLight: Float,
+    val blurRadius: Float,
+)
+
+/** 屈折の試作を使えるかどうか (API 33 の確認より前に呼べるよう、GlassRefraction の外に置く)。 */
+internal object RefractionSupport {
+    private const val TAG = "LiquidGlass"
+
+    /**
+     * 試作は標準版 (ノッチなし) の debug ビルドだけで有効。公開版と Island 版はこれまでの描き方のまま。
+     * シェーダの作成に失敗したら、以後これまでの描き方に戻す。
+     */
+    @Volatile
+    private var enabled: Boolean = BuildConfig.DEBUG && !BuildConfig.DYNAMIC_ISLAND
+
+    /** この端末・ビルドで屈折を使えるか (設定のスイッチの表示にも使う)。 */
+    val available: Boolean get() = enabled && Build.VERSION.SDK_INT >= 33
+
+    @RequiresApi(33)
+    fun createOrNull(): GlassRefraction? {
+        if (!available) return null
+        return runCatching { GlassRefraction() }.getOrElse {
+            Log.w(TAG, "refraction disabled", it)
+            enabled = false
+            null
+        }
+    }
+}
+
 /**
- * Liquid Glass の「縁の屈折」と「色の分散」を AGSL (RuntimeShader, Android 13 以降) で描く試作。
+ * Liquid Glass の「縁の屈折」と「色の分散」(試作)。Android 13 以降の RenderEffect + AGSL で描く。
+ *
+ * ガラスの後ろにあるものを GraphicsLayer に描き、その層に RenderEffect (ぼかし → レンズ) をかける。
+ * 画像をシェーダから直接読む方式 (BitmapShader) は、実機 (REDMAGIC) でガラスが黒くなり、画面全体の描き直しが
+ * 止まって残像が出たため使わない。層に描いてから効果をかけるのは Kyant0/AndroidLiquidGlass と同じ方式で、
+ * Android のシステム UI のぼかしと同じ仕組み (RenderNode の RenderEffect) を使う。
  *
  * 2 つの公開プロジェクトの考え方を組み合わせ、このランチャーの良いところはそのまま残している:
- * - 角丸四角の距離関数 (SDF) とその勾配、縁の曲がり方 (円弧のカーブ) は
- *   Kyant0/AndroidLiquidGlass (Apache License 2.0, Copyright 2025 Kyant) の lens シェーダに基づく。
- * - 色の分散は bilalgursen/liquid-glass (MIT, Copyright 2026 Bilal Abdullah Gürşen) の
- *   3 回読み (R/G/B をずらす) を使う。Kyant 版の 7 回読みより軽く、ぼかした背景では見分けが付かない。
- * - 縁ではぼかしを弱める (bilalgursen/liquid-glass の frostEdge の考え方)。強いぼかしの上では曲がりがほとんど見えないため、
- *   縁の帯では弱ぼかし (light) の割合を増やす。中央は設定どおりのぼかしのまま。
- * - ぼかしはシェーダで毎回計算せず (参考プロジェクトは 32 回読み)、壁紙を変えたときに 1 度だけ作る
- *   このランチャーの 2 段階ぼかし (Backdrop.light / heavy) を読む。1 画素あたりの読み込みは内側で 2 回、縁で 6 回。
- * - フィル・上部の光・内側の光・縁 (リム) はこれまでどおり Compose 側で描く (シェーダは背景だけを担当する)。
+ * - 角丸四角の距離関数 (SDF) とその勾配、縁の円弧カーブ、内側へ曲げる向き、層に描いて効果をかける方式は
+ *   Kyant0/AndroidLiquidGlass (Apache License 2.0, Copyright 2025 Kyant) に基づく。
+ * - 色の分散は bilalgursen/liquid-glass (MIT, Copyright 2026 Bilal Abdullah Gürşen) の 3 回読み (R/G/B をずらす)。
+ *   Kyant 版の 7 回読みより軽く、ぼかした背景では見分けが付かない。
+ * - 縁ではぼかしを弱める (bilalgursen/liquid-glass の frostEdge の考え方)。強いぼかしの上では曲がりがほとんど見えないため。
+ * - 壁紙だけが後ろにあるガラス (ドック・ウィジェット・アイコンなど) は、壁紙を変えたときに 1 度だけ作る
+ *   このランチャーの 2 段階ぼかし (Backdrop.light / heavy) を使い、毎フレームのぼかしはしない。
+ *   層の左に light、右に heavy を並べて描き、シェーダが縁からの距離に応じて混ぜる。
+ * - フィル・上部の光・内側の光・縁 (リム) はこれまでどおり Compose 側で描く。
  *
- * 位置やサイズが変わったときだけ値を入れ直し、静止中は何も計算しない (呼び出し側の LiquidGlassNode と同じ方針)。
+ * 効果は形や設定が変わったときだけ作り直し、位置が変わったとき (スクロール中) は層の中身を描き直すだけにする。
  */
 @RequiresApi(33)
 internal class GlassRefraction {
     private val shader = RuntimeShader(SOURCE)
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).also { it.shader = shader }
+    private var key: EffectKey? = null
+    private var effect: androidx.compose.ui.graphics.RenderEffect? = null
 
-    private var lightBitmap: Bitmap? = null
-    private var heavyBitmap: Bitmap? = null
-    private var lightShader: BitmapShader? = null
-    private var heavyShader: BitmapShader? = null
-    private val lightRect = RectF()
-    private val heavyRect = RectF()
-    private val matrix = Matrix()
-
-    /** 形と効き具合。サイズやパラメータが変わったときだけ呼ぶ。radii は左上・右上・右下・左下の角の半径 (px)。 */
-    fun setShape(
-        width: Float,
-        height: Float,
-        radii: FloatArray,
-        bendHeight: Float,
-        bendAmount: Float,
-        split: Float,
-        heavyMix: Float,
-        edgeClear: Float,
-        edgeLight: Float,
-    ) {
-        shader.setFloatUniform("size", width, height)
-        shader.setFloatUniform("radii", radii[0], radii[1], radii[2], radii[3])
-        shader.setFloatUniform("bendHeight", bendHeight.coerceAtLeast(0.001f))
-        shader.setFloatUniform("bendAmount", bendAmount)
-        shader.setFloatUniform("split", split)
-        shader.setFloatUniform("heavyMix", heavyMix)
-        shader.setFloatUniform("edgeClear", edgeClear)
-        shader.setFloatUniform("edgeLight", edgeLight)
-    }
-
-    /**
-     * 背景 (弱ぼかし / 強ぼかし) と、それぞれをこの要素の座標のどこに置くか。
-     * 前回と同じなら何もしない (スクロール中など位置が変わったときだけ入れ直す)。
-     */
-    fun setBackdrop(light: Bitmap, lightDst: RectF, heavy: Bitmap, heavyDst: RectF) {
-        var changed = false
-        if (light !== lightBitmap) {
-            lightBitmap = light
-            lightShader = BitmapShader(light, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-            lightRect.setEmpty()
+    fun effect(k: EffectKey): androidx.compose.ui.graphics.RenderEffect {
+        effect?.let { if (k == key) return it }
+        shader.setFloatUniform("origin", k.originX, k.originY)
+        shader.setFloatUniform("size", k.width, k.height)
+        shader.setFloatUniform("radii", k.r0, k.r1, k.r2, k.r3)
+        shader.setFloatUniform("bendHeight", k.bendHeight.coerceAtLeast(0.001f))
+        shader.setFloatUniform("bendAmount", k.bendAmount)
+        shader.setFloatUniform("split", k.split)
+        shader.setFloatUniform("heavyOffset", k.heavyOffset)
+        shader.setFloatUniform("heavyMix", k.heavyMix)
+        shader.setFloatUniform("edgeClear", k.edgeClear)
+        shader.setFloatUniform("edgeLight", k.edgeLight)
+        // 作った時点の uniform が効果に取り込まれるので、値を変えたら作り直す
+        val lens = RenderEffect.createRuntimeShaderEffect(shader, "content")
+        val combined = if (k.blurRadius > 0.5f) {
+            // 先にぼかしてから曲げる (createChainEffect は inner → outer の順)
+            RenderEffect.createChainEffect(lens, RenderEffect.createBlurEffect(k.blurRadius, k.blurRadius, Shader.TileMode.CLAMP))
+        } else {
+            lens
         }
-        if (heavy !== heavyBitmap) {
-            heavyBitmap = heavy
-            heavyShader = BitmapShader(heavy, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-            heavyRect.setEmpty()
+        return combined.asComposeRenderEffect().also {
+            key = k
+            effect = it
         }
-        if (lightDst != lightRect) {
-            lightRect.set(lightDst)
-            place(lightShader!!, light, lightDst)
-            changed = true
-        }
-        if (heavyDst != heavyRect) {
-            heavyRect.set(heavyDst)
-            place(heavyShader!!, heavy, heavyDst)
-            changed = true
-        }
-        // 子シェーダは設定した時点の内容で取り込まれるので、置き場所を変えたら入れ直す
-        if (changed) {
-            shader.setInputShader("light", lightShader!!)
-            shader.setInputShader("heavy", heavyShader!!)
-        }
-    }
-
-    private fun place(target: BitmapShader, bitmap: Bitmap, dst: RectF) {
-        matrix.setScale(dst.width() / bitmap.width, dst.height() / bitmap.height)
-        matrix.postTranslate(dst.left, dst.top)
-        target.setLocalMatrix(matrix)
-    }
-
-    /** 呼び出し側でガラスの形に切り抜いた状態で、要素全体を塗る。 */
-    fun draw(canvas: Canvas, width: Float, height: Float) {
-        canvas.drawRect(0f, 0f, width, height, paint)
     }
 
     companion object {
-        /**
-         * 試作は標準版 (ノッチなし) の debug ビルドだけで有効。公開版と Island 版はこれまでの描き方のまま。
-         * シェーダの作成に失敗した端末では、以後これまでの描き方に戻す。
-         */
-        @Volatile
-        var enabled: Boolean = BuildConfig.DEBUG && !BuildConfig.DYNAMIC_ISLAND
-
-        fun createOrNull(): GlassRefraction? =
-            runCatching { GlassRefraction() }.getOrElse {
-                enabled = false
-                null
-            }
-
         private const val SOURCE = """
-uniform shader light;
-uniform shader heavy;
+uniform shader content;
+uniform float2 origin;
 uniform float2 size;
 uniform float4 radii;
 uniform float bendHeight;
 uniform float bendAmount;
 uniform float split;
+uniform float heavyOffset;
 uniform float heavyMix;
 uniform float edgeClear;
 uniform float edgeLight;
@@ -152,39 +141,44 @@ float2 gradRoundedRect(float2 p, float2 halfSize, float radius) {
     return sign(p) * float2(gx, 1.0 - gx);
 }
 
-half3 back(float2 p, float heavyWeight) {
-    return mix(light.eval(p).rgb, heavy.eval(p).rgb, half(heavyWeight));
+// 後ろの色。heavyOffset > 0 のときは層の右側に強ぼかしの写しがあり、w の割合で混ぜる
+half4 back(float2 p, float w) {
+    half4 c = content.eval(p);
+    if (heavyOffset > 0.0 && w > 0.0) c = mix(c, content.eval(p + float2(heavyOffset, 0.0)), half(w));
+    return c;
 }
 
 half4 main(float2 coord) {
     float2 halfSize = size * 0.5;
-    float2 c = coord - halfSize;
+    float2 c = coord - origin - halfSize;
     float radius = radiusAt(c, radii);
     float depth = -sdRoundedRect(c, halfSize, radius);
-    // 縁から離れた内側は曲げない (読み込み 2 回だけ)
-    if (depth >= bendHeight) return half4(back(coord, heavyMix), 1.0);
+    // ガラスの外 (呼び出し側で切り抜く) と、縁から離れた内側は曲げない
+    if (depth <= 0.0 || depth >= bendHeight) return back(coord, heavyMix);
 
     // 縁に近いほど 1。円弧のカーブで、縁のごく近くで急に曲がる (厚みのあるガラスの縁の見え方)
-    float t = 1.0 - clamp(depth / bendHeight, 0.0, 1.0);
+    float t = 1.0 - depth / bendHeight;
     float d = (1.0 - sqrt(max(1.0 - t * t, 0.0))) * bendAmount;
     // 角では勾配を少し大きな半径で取り、曲がる向きを滑らかにする
     float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
     float2 n = normalize(gradRoundedRect(c, halfSize, gradRadius) + 0.15 * normalize(c + 1e-4));
-    float2 bend = n * d;
-    // 縁ほど弱いぼかしを読む (曲がりと色の分散が見えるように)
-    // (縁のごく近くに寄せるため 2 乗。1.3 乗では帯全体がくっきりして輪のように見えた)
-    float hw = heavyMix * (1.0 - edgeClear * t * t);
+    // 内側へ曲げる (縁には少し内側の景色が映る)
+    float2 bend = -n * d;
+    // 縁ほど弱いぼかしを読む (縁のごく近くに寄せるため 2 乗)
+    float w = heavyMix * (1.0 - edgeClear * t * t);
 
     // 色の分散: 曲がりの大きさに比例して R と B を前後にずらす
-    half3 col = half3(
-        back(coord + bend * (1.0 + split), hw).r,
-        back(coord + bend, hw).g,
-        back(coord + bend * (1.0 - split), hw).b);
+    half4 g = back(coord + bend, w);
+    half4 col = half4(
+        back(coord + bend * (1.0 + split), w).r,
+        g.g,
+        back(coord + bend * (1.0 - split), w).b,
+        g.a);
 
     // 縁の光 (フレネル): 縁に近いほど明るく、左上からの光を受ける側を強める
     float lit = 0.45 + 0.55 * max(dot(n, normalize(float2(-1.0, -1.4))), 0.0);
-    col += half3(edgeLight * t * t * t * lit);
-    return half4(col, 1.0);
+    col.rgb += half3(edgeLight * t * t * t * lit) * col.a;
+    return col;
 }
 """
     }

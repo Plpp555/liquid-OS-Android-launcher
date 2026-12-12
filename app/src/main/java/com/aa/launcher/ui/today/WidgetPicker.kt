@@ -66,6 +66,7 @@ import com.aa.launcher.core.WidgetKind
 import com.aa.launcher.core.WidgetSize
 import com.aa.launcher.ui.common.onGlass
 import com.aa.launcher.ui.common.onGlassSecondary
+import com.aa.launcher.ui.glass.NoGlassSource
 import com.aa.launcher.ui.glass.liquidGlass
 import com.aa.launcher.ui.home.LauncherViewModel
 import com.aa.launcher.ui.home.MaxPanelWidth
@@ -231,7 +232,8 @@ private fun BuiltinRow(kind: WidgetKind, size: WidgetSize, onSize: (WidgetSize) 
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(width = 96.dp, height = 96.dp)) {
-                WidgetContent(WidgetItem("preview-${kind.name}", kind, WidgetSize.SMALL), Modifier.fillMaxSize(), interactive = false)
+                // シートのガラスの上に載るプレビューなので、後ろの画面ではなく壁紙を写す
+                NoGlassSource { WidgetContent(WidgetItem("preview-${kind.name}", kind, WidgetSize.SMALL), Modifier.fillMaxSize(), interactive = false) }
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {

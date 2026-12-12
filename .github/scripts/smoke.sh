@@ -46,7 +46,7 @@ adb shell input keyevent KEYCODE_HOME
 sleep 2
 
 long_press_text "Settings"
-shot 07_context_menu 2
+SHOT_WIDTH=720 shot 07_context_menu 2
 dump_texts menu
 tap_text "Edit Home Screen"
 shot 08_edit_mode 2
@@ -54,7 +54,7 @@ tap_text "Done"
 sleep 1
 
 adb shell input swipe 980 220 980 1400 300
-shot 09_control_center 3
+SHOT_WIDTH=720 shot 09_control_center 3
 dump_texts control_center
 adb shell input keyevent KEYCODE_BACK
 sleep 1

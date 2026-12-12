@@ -93,10 +93,13 @@ import com.aa.launcher.ui.common.onGlass
 import com.aa.launcher.ui.controlcenter.ControlCenterOverlay
 import com.aa.launcher.ui.glass.GlassParams
 import com.aa.launcher.ui.glass.LocalBackdrop
+import com.aa.launcher.ui.glass.LocalGlassSource
 import com.aa.launcher.ui.glass.LocalGlassParams
 import com.aa.launcher.ui.glass.LocalScreenSize
 import com.aa.launcher.ui.glass.blurCompat
+import com.aa.launcher.ui.glass.glassSource
 import com.aa.launcher.ui.glass.liquidGlass
+import com.aa.launcher.ui.glass.rememberGlassSource
 import com.aa.launcher.ui.island.DynamicIsland
 import com.aa.launcher.ui.library.AppLibraryPage
 import com.aa.launcher.ui.onboarding.OnboardingOverlay
@@ -131,7 +134,10 @@ fun LauncherScreen(vm: LauncherViewModel) {
             reduceTransparency = settings.reduceTransparency,
             increaseContrast = settings.increaseContrast,
             wallpaperTint = Color(wallpaper.averageColor),
+            refraction = settings.glassRefraction,
         )
+        // ホーム画面 (壁紙と中身) を記録する層。上に重なるガラス (メニュー・シートなど) が、後ろのアイコンや文字も曲げて写す
+        val screenSource = rememberGlassSource(settings.glassRefraction && !settings.reduceTransparency)
         CompositionLocalProvider(
             LocalBackdrop provides wallpaper.backdrop,
             LocalScreenSize provides screen,
@@ -155,12 +161,17 @@ fun LauncherScreen(vm: LauncherViewModel) {
                     }
                     .dragTracking(vm) { vm.endDrag(context) },
             ) {
-                WallpaperLayer(wallpaper, settings, dark)
-                val blur by animateDpAsState(overlayBlur(vm, settings), label = "contentBlur")
-                Box(Modifier.fillMaxSize().blurCompat(blur)) {
-                    layout?.let { HomeContent(vm, it, settings) }
+                // この中のガラスは壁紙だけを写す (自分を含む層を読むと描画が循環するため、LocalGlassSource は渡さない)
+                Box(Modifier.fillMaxSize().glassSource(screenSource)) {
+                    WallpaperLayer(wallpaper, settings, dark)
+                    val blur by animateDpAsState(overlayBlur(vm, settings), label = "contentBlur")
+                    Box(Modifier.fillMaxSize().blurCompat(blur)) {
+                        layout?.let { HomeContent(vm, it, settings) }
+                    }
                 }
-                Overlays(vm, settings)
+                CompositionLocalProvider(LocalGlassSource provides screenSource) {
+                    Overlays(vm, settings)
+                }
                 // Island 版だけ (標準版では何もしない)
                 DynamicIsland(
                     haptics = settings.haptics,

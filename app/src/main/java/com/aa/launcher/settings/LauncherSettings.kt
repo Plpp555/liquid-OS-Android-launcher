@@ -170,6 +170,8 @@ data class LauncherSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** iOS 27 の Liquid Glass スライダー。0 = クリア、1 = 色付き (不透明)。 */
     val glassOpacity: Float = 0.3f,
+    /** Liquid Glass の縁の屈折 (試作。Android 13 以降の標準版テスト版だけで効く)。 */
+    val glassRefraction: Boolean = true,
     val accentColor: Int = 0xFF0A84FF.toInt(),
     val showStatusBar: Boolean = true,
 

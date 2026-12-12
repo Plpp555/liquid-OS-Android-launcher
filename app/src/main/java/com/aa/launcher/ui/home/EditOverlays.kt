@@ -299,6 +299,7 @@ private fun PageThumbnail(page: HomePage, onToggle: () -> Unit, onDelete: () -> 
                 val cellW = maxWidth / grid.columns
                 val cellH = maxHeight / grid.rows
                 val icon: Dp = if (cellW < cellH) cellW * 0.7f else cellH * 0.7f
+                // サムネイルのガラスの上に載る小さなガラスは、後ろの画面ではなく壁紙を写す
                 GridPacker.pack(page.items, grid).first.forEach { pl ->
                     val x = cellW * pl.cell.x
                     val y = cellH * pl.cell.y
@@ -314,13 +315,13 @@ private fun PageThumbnail(page: HomePage, onToggle: () -> Unit, onDelete: () -> 
                             Modifier
                                 .offset(x + (cellW - icon) / 2, y + (cellH - icon) / 2)
                                 .size(icon)
-                                .liquidGlass(SquircleShape),
+                                .liquidGlass(SquircleShape, seeThrough = false),
                         )
                         is WidgetItem -> Box(
                             Modifier
                                 .offset(x + 2.dp, y + 2.dp)
                                 .size(cellW * pl.cell.w - 4.dp, cellH * pl.cell.h - 4.dp)
-                                .liquidGlass(RoundedCornerShape(8.dp)),
+                                .liquidGlass(RoundedCornerShape(8.dp), seeThrough = false),
                         )
                     }
                 }
