@@ -227,7 +227,6 @@ private class HeroOrb(val center: Offset, val radius: Float, val body: Color, va
         val edge = r / haloR
         return Brushes(
             // 縁の外へにじむ光
-            // (エミュレータで、途中の色の区切りに沿って点が出たので、区切りは縁だけにして透明も同じ色で終える)
             halo = Brush.radialGradient(
                 0f to glow.copy(alpha = 0f),
                 edge * 0.82f to glow.copy(alpha = 0.06f),
@@ -274,7 +273,10 @@ private class HeroOrb(val center: Offset, val radius: Float, val body: Color, va
 private fun DrawScope.drawOrb(orb: HeroOrb, b: HeroOrb.Brushes, px: Float) {
     val c = orb.center
     val r = orb.radius
-    drawCircle(b.halo, r * 1.42f, c)
+    // 外の光は円ではなく四角に塗る (グラデーションは半径の外で透明)。エミュレータで、大きな円として描くと
+    // 円の中に点の列が出たため (円を描く GPU の処理の精度とみられる)
+    val haloR = r * 1.42f
+    drawRect(b.halo, Offset(c.x - haloR, c.y - haloR), Size(haloR * 2f, haloR * 2f))
     drawCircle(b.fill, r, c, blendMode = BlendMode.Screen)
     // 内側の光は玉の形に切り抜く
     drawCircle(b.caustic, r * 0.62f, c + Offset(0f, r * 0.80f), blendMode = BlendMode.Screen)
