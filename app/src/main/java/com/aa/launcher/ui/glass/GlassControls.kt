@@ -936,6 +936,8 @@ fun GlassSlider(
                 val unitPx = unitDp.toPx()
                 sim.length = max(size.width / unitPx, 1f)
                 sim.updateLens()
+                // 層に描くときの DrawScope の size は層 (余白込み) の大きさなので、要素の幅は先に取っておく
+                val trackLength = size.width
                 // トラックの中心をこの要素の縦の中央に置く (キャンバスの上の余白はその分だけ減らす)
                 drawGlassControl(
                     lensShader = lensShader,
@@ -952,7 +954,7 @@ fun GlassSlider(
                     drawTrackPill(
                         x = SL_MARGIN_X * unitPx,
                         centerY = SL_MARGIN_TOP * unitPx,
-                        length = size.width,
+                        length = trackLength,
                         height = SL_TRACK * unitPx,
                         track = track,
                         trackBrush = trackBrush,
