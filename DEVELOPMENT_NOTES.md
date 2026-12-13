@@ -368,10 +368,11 @@ docs/screenshots.jpg  README 用スクリーンショット
   controlcenter, accessibility, backup, about。**ルート指定で開くときは FLAG_ACTIVITY_CLEAR_TASK** を付ける (既存タスクがあると指定が無視されるため)。
 - 「設定に認証を要求」がオンなら起動時に AppLock 認証。
 - **バージョン** (`Route.Version`、キー `version`): 端末の「デバイスについて」画面 (ColorOS・OriginOS・realme UI) を参考にした画面。ルートの上から 2 つ目。
-  見出しは黒地に光るガラスの玉が 2 つ重なる絵 (手前の淡い水色・奥の深い青。縁の光・外へのにじみ・内側の集光・左上の映り込み・縁の色の分かれ・
-  重なった所の光。ユーザーの参考画像をもとに画像を使わず描く) の上に Liquid Glass の板を置き、名前「**LiqLass Launcher**」(`version_os_name`、翻訳しない)
-  と版を載せる。名前は最初の空白で分け、「LiqLass」を太字 34sp、「Launcher」を 24sp で同じ行に並べる (アップデートの画面では 30 / 21sp)。
-  板は絵を `glassSource` に記録して曲げて写す (屈折が使えるビルド・端末だけ。それ以外は暗めの膜)。その下に「アップデート」(状態を右に表示)、
+  見出しはユーザーが用意した画像 (`res/drawable-nodpi/liqlass_hero.png`。右上が黒、左下が水色の玉。元は 4720×3280 で、1280 幅に縮めて置いた)
+  を切り抜いて敷き、文字は画像に入れずその上に描く (枠・板は付けない)。文字は右上の黒い所に右寄せで、読みやすいよう薄い影だけ付ける。
+  名前「**LiqLass Launcher**」(`version_os_name`、翻訳しない) は最初の空白で分け、「LiqLass」を太字 34sp、「Launcher」を 24sp で同じ行に並べる
+  (アップデートの画面では 30 / 21sp)。その下の「バージョン x.y.z」はアプリの版 (BuildConfig.VERSION_NAME の「-」より前) から毎回作る。
+  その下に「アップデート」(状態を右に表示)、
   版・エディション・ビルド (公開版/テスト版)・Android・端末、ライセンス (MIT と著作権表示)。
 - **アップデート** (`Route.Update`、キー `update`): 端末のソフトウェアアップデート画面を参考にした画面。`UpdateChecker` が
   `https://api.github.com/repos/Plpp555/liquid-OS-Android-launcher/releases/latest` (下書き・プレリリースを除く最新の公開版) の `tag_name` と
@@ -488,9 +489,6 @@ docs/screenshots.jpg  README 用スクリーンショット
   スライダーの伸び)、レンズの負荷 (動いている間は毎フレーム RenderEffect を作り直す)、Android 6.0 の端末で api.github.com に接続できるか
   (古い端末の証明書) は未確認。接続できないときは「確認できませんでした」と Releases のページへの案内になる。
 - スライダーのレンズは押すと上下と端に少しはみ出す (参考と同じ)。右端の値で押すと、行の右のアイコンがレンズの上に重なる。
-- バージョンの見出しの絵は、エミュレータで玉の外の光に円に沿った点の列が出た (色の区切りを減らしても同じ場所)。外の光を四角に塗る版では
-  見出しを開いた直後にエミュレータが落ちた (1 回)。そこで絵は大きさが決まったときに一度だけ CPU でビットマップ (ImageBitmap) に描き、
-  以後は貼るだけにした (端末の GPU による違いもなくなる。約 2MB)。
 - 縁の屈折 (試作) の最初の方式 (BitmapShader) は実機 (REDMAGIC) でガラスが黒くなり、壁紙が描かれず残像が出た。層 + RenderEffect に作り直した版の
   実機での見た目・負荷 (特に低価格の端末) は未確認。おかしいときは設定 → 外観の「屈折 (試作)」をオフにすると従来の描き方に戻る。
 - 実機での検証は未実施 (エミュレータのみ)。特に以下はエミュレータで未確認:
@@ -552,7 +550,8 @@ docs/screenshots.jpg  README 用スクリーンショット
 | fca4683 (PR #5) | **Dynamic Island 版 (テスト版)**: product flavor `standard` / `island`、`ui/island/DynamicIsland.kt` (カメラ穴を中心に配置、充電・再生中の音楽、ぽよん、Liquid Glass のポップアップ。タブレット・折りたたみでは出さない)、Island 版のテスト版 Artifact、`smoke_island.sh` と擬似メディア。設定画面の `taskAffinity` をアプリごとに (`${applicationId}.settings`。標準版・Island 版・debug を並べて入れたとき別のアプリの設定が開くのを防ぐ)。Release は標準版だけ |
 | fd61c58 | **屈折の試作を作り直し**: 実機 (REDMAGIC) で BitmapShader 方式がガラスを黒くし、壁紙が描かれず残像が出たため、層 + RenderEffect 方式 (Kyant 版と同じ) に変更。メニュー・シート等は後ろのアイコンや文字も曲げて写す (`glassSource` / `LocalGlassSource`)。曲げる向きを内向きに修正。設定に「屈折 (試作)」スイッチ。スモークテストのメニュー・コントロールセンターのスクリーンショットを 720px に |
 | d624b55 | **表示から他社の名前を除く・Liquid Glass ボタン・バージョンとアップデートの画面** (ユーザーの指示): 「Siri からの提案」→「App の提案」など、iOS・Siri・Apple を含む表示文字を言い換え (情報画面の注記は「オープンソースのプロジェクト」と著作権表示・MIT License に)。設定画面のボタン・戻るボタン・確認ダイアログをbilalgursen/liquid-glass の GlassButton の動きの Liquid Glass ボタンに (`GlassButton.kt`、屈折とは別のスイッチ)。ルートに「バージョン」、その中に「アップデート」(GitHub Releases の最新の公開版と比べ、「アップデート可能」ならボタンで Releases のページを開く、それ以外は「最新です」)。名前は「LiqLass Launcher」。INTERNET 権限を追加し、README のプライバシーの記述を更新 |
-| (次のコミット) | **設定のスイッチとスライダーを Liquid Glass に・ボタンは元に戻す・バージョンの見出しを作り直す** (ユーザーの指示。前回の「ボタン」は指示の取り違え): bilalgursen/liquid-glass の Switch と RangeSlider を `GlassControls.kt` に移植 (ばね・pressedLens・レンズのシェーダを AGSL に。Android 13 以降は層 + RenderEffect で曲げ、それより前は形だけ)。設定の SwitchRow・SliderRow・プライバシーのスイッチで使い、外観の「Liquid Glass のスイッチとスライダー」(`glassControls`) で従来のものに戻せる。`GlassButton.kt` を削除し、設定のボタン・戻るボタン・確認ダイアログ・アップデートのボタンを d624b55 より前の見た目に戻した。バージョンの見出しは黒地に光るガラスの玉が重なる絵に作り直し、名前は「LiqLass」を太く大きく、「Launcher」を少し小さく。スモークテストで見つけた、スライダーのトラックが層の幅で描かれて右のラベルの下まで伸びる不具合を直し、見出しの絵は一度だけ CPU でビットマップに描くようにした (GPU で描くとエミュレータで光に点の列が出た) |
+| e3a76d0〜49203aa | **設定のスイッチとスライダーを Liquid Glass に・ボタンは元に戻す・バージョンの見出しを作り直す** (ユーザーの指示。前回の「ボタン」は指示の取り違え): bilalgursen/liquid-glass の Switch と RangeSlider を `GlassControls.kt` に移植 (ばね・pressedLens・レンズのシェーダを AGSL に。Android 13 以降は層 + RenderEffect で曲げ、それより前は形だけ)。設定の SwitchRow・SliderRow・プライバシーのスイッチで使い、外観の「Liquid Glass のスイッチとスライダー」(`glassControls`) で従来のものに戻せる。`GlassButton.kt` を削除し、設定のボタン・戻るボタン・確認ダイアログ・アップデートのボタンを d624b55 より前の見た目に戻した。バージョンの見出しは黒地に光るガラスの玉が重なる絵に作り直し、名前は「LiqLass」を太く大きく、「Launcher」を少し小さく。スモークテストで見つけた、スライダーのトラックが層の幅で描かれて右のラベルの下まで伸びる不具合を直し、見出しの絵は一度だけ CPU でビットマップに描くようにした (GPU で描くとエミュレータで光に点の列が出た) |
+| (次のコミット) | **バージョンの見出しをユーザーの画像に** (ユーザーの指示): 描いていた光る玉の絵とガラスの板をやめ、ユーザーが用意した画像 (`liqlass_hero.png`) を敷いて、名前と版はその上に枠なしの文字で描く (右上に右寄せ、薄い影だけ)。「LiqLass」は太字のまま、版はアプリの版から毎回作る |
 | 3e36877, 9d30289 | **Liquid Glass の縁の屈折を試作** (AGSL, Android 13+、標準版の debug のみ): Kyant0/AndroidLiquidGlass の SDF と縁のカーブ、bilalgursen/liquid-glass の 3 回読みの色分散を、このランチャーの事前ぼかし背景・フィル・リムと組み合わせた (6.5)。THIRD_PARTY_NOTICES.md 追加 |
 | v1.1.0 | **Dynamic Island 版を含む公開版** (2026-10-29、ユーザーの実機確認後に Release ワークフローの手動実行)。https://github.com/Plpp555/liquid-OS-Android-launcher/releases/tag/v1.1.0 、`LiquidLauncher-1.1.0.apk` (SHA-256 `3d97e222…6e20`)、`LiquidLauncherIsland-1.1.0.apk` (`735b5aba…b0b8`)、どちらも非公開の鍵 (`f5ca2ccb…c6fe`) |
 | 4a76103 (PR #5) | Release ワークフローで Dynamic Island 版も公開 (`LiquidLauncherIsland-<版>.apk`)、CHANGELOG に 1.1.0、README |
