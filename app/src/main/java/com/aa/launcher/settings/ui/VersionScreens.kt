@@ -43,9 +43,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
@@ -75,6 +77,7 @@ import com.aa.launcher.ui.theme.IosColors
 import com.aa.launcher.ui.theme.LocalLauncherSettings
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -177,11 +180,18 @@ private fun HeroPlate(source: GlassSource?, contrast: Boolean, modifier: Modifie
     }
 }
 
-/** 見出しの後ろの絵。黒地に光るガラスの玉が 2 つ重なる (変わらないので大きさが決まったときに一度だけ組み立てる)。 */
+/**
+ * 見出しの後ろの絵。黒地に光るガラスの玉が 2 つ重なる。変わらない絵なので、大きさが決まったときに一度だけ
+ * CPU でビットマップに描き、以後はそれを貼るだけにする。大きな円とグラデーションを GPU で毎回描くと、エミュレータで
+ * 円に沿った点の列が出たり、エミュレータが落ちたりしたため (端末の GPU による違いもなくなる)。
+ */
 @Composable
 private fun HeroArt(modifier: Modifier) {
     Canvas(
         modifier.drawWithCache {
+            val bw = ceil(size.width).toInt()
+            val bh = ceil(size.height).toInt()
+            if (bw <= 0 || bh <= 0) return@drawWithCache onDrawBehind {}
             val w = size.width
             val h = size.height
             val px = 1.dp.toPx()
@@ -204,7 +214,8 @@ private fun HeroArt(modifier: Modifier) {
                 at to Brush.radialGradient(listOf(Color.White.copy(alpha = 0.95f), Color(0xFF9FD8FF).copy(alpha = 0.35f), Color.Transparent), at, 14f * px)
             }
             val orbs = listOf(back, front).map { it to it.brushes() }
-            onDrawBehind {
+            val art = ImageBitmap(bw, bh)
+            CanvasDrawScope().draw(this, layoutDirection, androidx.compose.ui.graphics.Canvas(art), size) {
                 drawRect(Color(0xFF010205))
                 drawRect(ambient)
                 orbs.forEach { (orb, b) -> drawOrb(orb, b, px) }
@@ -213,6 +224,7 @@ private fun HeroArt(modifier: Modifier) {
                 drawPath(overlap, Color(0xFFDDF2FF).copy(alpha = 0.55f), style = Stroke(1.2f * px), blendMode = BlendMode.Screen)
                 flares.forEach { (at, b) -> drawCircle(b, 14f * px, at, blendMode = BlendMode.Screen) }
             }
+            onDrawBehind { drawImage(art) }
         },
     ) {}
 }
@@ -273,10 +285,7 @@ private class HeroOrb(val center: Offset, val radius: Float, val body: Color, va
 private fun DrawScope.drawOrb(orb: HeroOrb, b: HeroOrb.Brushes, px: Float) {
     val c = orb.center
     val r = orb.radius
-    // 外の光は円ではなく四角に塗る (グラデーションは半径の外で透明)。エミュレータで、大きな円として描くと
-    // 円の中に点の列が出たため (円を描く GPU の処理の精度とみられる)
-    val haloR = r * 1.42f
-    drawRect(b.halo, Offset(c.x - haloR, c.y - haloR), Size(haloR * 2f, haloR * 2f))
+    drawCircle(b.halo, r * 1.42f, c)
     drawCircle(b.fill, r, c, blendMode = BlendMode.Screen)
     // 内側の光は玉の形に切り抜く
     drawCircle(b.caustic, r * 0.62f, c + Offset(0f, r * 0.80f), blendMode = BlendMode.Screen)
