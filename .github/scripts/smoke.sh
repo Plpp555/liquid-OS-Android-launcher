@@ -74,13 +74,42 @@ shot 12_home_tinted 4
 # 写真壁紙の位置調整
 crop_photo_test 13_photo
 
-# 設定の「バージョン」(LiqLass Launcher の見出し) と「アップデート」(GitHub Releases の最新版と比べる)。ボタンは Liquid Glass
+# 設定の「バージョン」(LiqLass Launcher の見出し) と「アップデート」(GitHub Releases の最新版と比べる)
 adb shell am start -W -f 0x10008000 -n "$PKG/com.aa.launcher.settings.SettingsActivity" --es route version
 SHOT_WIDTH=720 shot 14_version 5
 dump_texts version
 adb shell am start -W -f 0x10008000 -n "$PKG/com.aa.launcher.settings.SettingsActivity" --es route update
 SHOT_WIDTH=720 shot 15_update 5
 dump_texts update
+
+# 外観: Liquid Glass のスイッチとスライダー。押している途中 (つまみがレンズになる) も撮る
+adb shell am start -W -f 0x10008000 -n "$PKG/com.aa.launcher.settings.SettingsActivity" --es route appearance
+SHOT_WIDTH=720 shot 16_appearance 4
+dump_texts appearance
+CLEAR=$(find_text_retry "Clear")
+TINTED=$(find_text_retry "Tinted")
+if [ -n "$CLEAR" ] && [ -n "$TINTED" ]; then
+  read -r cx cy <<< "$CLEAR"
+  read -r tx _ <<< "$TINTED"
+  # 透明度 0.3 のつまみを押して右へ少し動かす
+  kx=$(( cx + (tx - cx) * 3 / 10 ))
+  SHOT_WIDTH=720 hold_and_shot 17_slider_pressed "$kx" "$cy" "$(( kx + 120 ))" "$cy" 2500
+fi
+TITLE=$(find_text_retry "Liquid Glass switches & sliders")
+if [ -n "$TITLE" ]; then
+  read -r _ sy <<< "$TITLE"
+  W=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1 | cut -dx -f1)
+  DPI=$(adb shell wm density | grep -o '[0-9]*' | tail -1)
+  sx=$(( W - (16 + 32) * DPI / 160 ))
+  # 押したまま (離すとオフになる)。離した後は従来のスイッチになるので撮ってから元に戻す
+  SHOT_WIDTH=720 hold_and_shot 18_switch_pressed "$sx" "$sy" "$sx" "$sy" 1500
+  SHOT_WIDTH=720 shot 19_controls_off 2
+  adb shell input tap "$sx" "$sy"
+  sleep 1
+fi
+
+adb shell input keyevent KEYCODE_BACK
+sleep 1
 adb shell input keyevent KEYCODE_BACK
 sleep 1
 adb shell input keyevent KEYCODE_BACK

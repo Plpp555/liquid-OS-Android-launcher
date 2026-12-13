@@ -20,6 +20,18 @@ shot() {
   echo "SHOT_END $1"
 }
 
+# 指で押したまま (x1,y1 → x2,y2 を ms ミリ秒で) の途中を撮る
+hold_and_shot() {
+  local name=$1 x1=$2 y1=$3 x2=$4 y2=$5 ms=$6
+  adb shell "input swipe $x1 $y1 $x2 $y2 $ms & sleep 0.9; screencap -p /sdcard/hold.png; wait"
+  adb pull /sdcard/hold.png "$OUT/$name.png" > /dev/null 2>&1
+  convert "$OUT/$name.png" -resize "${SHOT_WIDTH:-300}x" -quality 50 "$OUT/$name.jpg"
+  echo "SHOT_BEGIN $name"
+  base64 -w 0 "$OUT/$name.jpg"
+  echo
+  echo "SHOT_END $name"
+}
+
 find_text() {
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
   adb pull /sdcard/ui.xml "$OUT/ui.xml" > /dev/null 2>&1

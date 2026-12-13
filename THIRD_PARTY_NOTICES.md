@@ -17,6 +17,9 @@ Parts of Liquid Launcher are based on the ideas and code of the following open-s
 - Copyright (c) 2026 Bilal Abdullah Gürşen
 - 使用箇所 / Used in: `app/src/main/java/com/aa/launcher/ui/glass/GlassRefraction.kt`
   (three-tap R/G/B dispersion of the bend; modified)
+- 使用箇所 / Used in: `app/src/main/java/com/aa/launcher/ui/glass/GlassControls.kt`
+  (the Switch and RangeSlider controls: sizes, spring physics, pressed-lens interpolation and the lens
+  shader, ported from TypeScript/GLSL to Kotlin/AGSL; modified)
 
 ```
 MIT License

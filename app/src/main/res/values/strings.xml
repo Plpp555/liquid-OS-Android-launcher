@@ -383,8 +383,8 @@
     <string name="island_previous">Previous Track</string>
     <string name="island_unknown_title">Unknown Title</string>
     <!-- Liquid Glass ボタン (設定画面) -->
-    <string name="glass_buttons">Liquid Glass buttons</string>
-    <string name="glass_buttons_footer">Turns the buttons in Settings into Liquid Glass. They swell when pressed, stretch when pulled with a finger and spring back when let go. This is separate from the refraction on the Home Screen.</string>
+    <string name="glass_controls">Liquid Glass switches &amp; sliders</string>
+    <string name="glass_controls_footer">Uses Liquid Glass switches and sliders in Settings. When you touch one, the knob swells into clear glass that bends the track beneath it, and it springs back when you let go. This is separate from the refraction on the Home Screen.</string>
 
     <!-- バージョンとアップデート -->
     <string name="version_os_name" translatable="false">LiqLass Launcher</string>

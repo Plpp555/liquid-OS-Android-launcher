@@ -355,8 +355,8 @@ private fun AppearanceContent(nav: SettingsNav) {
             SwitchRow(stringResource(R.string.glass_refraction), s.glassRefraction, { v -> nav.update { it.copy(glassRefraction = v) } })
         }
     }
-    SettingsGroup(footer = stringResource(R.string.glass_buttons_footer)) {
-        SwitchRow(stringResource(R.string.glass_buttons), s.glassButtons, { v -> nav.update { it.copy(glassButtons = v) } })
+    SettingsGroup(footer = stringResource(R.string.glass_controls_footer)) {
+        SwitchRow(stringResource(R.string.glass_controls), s.glassControls, { v -> nav.update { it.copy(glassControls = v) } })
     }
     SettingsGroup(header = stringResource(R.string.accent_color)) {
         ColorRow(stringResource(R.string.accent_color), IosColors.accents, s.accentColor) { c -> nav.update { it.copy(accentColor = c.toArgb()) } }
@@ -765,7 +765,7 @@ private fun PrivacyContent(nav: SettingsNav) {
                 AppIconImage(entry.id, 32.dp, spec = spec, allowShadow = false)
                 Spacer(Modifier.width(14.dp))
                 Text(entry.label, color = SettingsColors.label(), fontSize = 17.sp, modifier = Modifier.weight(1f))
-                com.aa.launcher.ui.common.IosSwitch(checked, { v ->
+                SettingsSwitch(checked, { v ->
                     AppLock.authenticate(activity, authTitle) {
                         nav.update { cur ->
                             if (tab == 0) {

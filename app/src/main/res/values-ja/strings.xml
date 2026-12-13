@@ -381,8 +381,8 @@
     <string name="island_previous">前の曲</string>
     <string name="island_unknown_title">不明なタイトル</string>
     <!-- Liquid Glass ボタン (設定画面) -->
-    <string name="glass_buttons">Liquid Glass ボタン</string>
-    <string name="glass_buttons_footer">設定画面のボタンを Liquid Glass にします。押すとふくらみ、指で引っ張ると伸びて、離すとぷるんと戻ります。ホーム画面の屈折とは別に切り替えられます。</string>
+    <string name="glass_controls">Liquid Glass のスイッチとスライダー</string>
+    <string name="glass_controls_footer">設定画面のスイッチとスライダーを Liquid Glass にします。触るとつまみが透明なガラスにふくらんで下の線を曲げて写し、離すとぷるんと戻ります。ホーム画面の屈折とは別に切り替えられます。</string>
 
     <!-- バージョンとアップデート -->
     <string name="settings_version">バージョン</string>

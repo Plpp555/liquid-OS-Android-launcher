@@ -172,8 +172,8 @@ data class LauncherSettings(
     val glassOpacity: Float = 0.3f,
     /** Liquid Glass の縁の屈折 (試作。Android 13 以降の標準版テスト版だけで効く)。 */
     val glassRefraction: Boolean = true,
-    /** 設定画面のボタンを Liquid Glass のボタンにする (押すとふくらみ、引っ張ると伸びる)。ホーム画面の屈折とは別のスイッチ。 */
-    val glassButtons: Boolean = true,
+    /** 設定画面のスイッチとスライダーを Liquid Glass のもの (押すとつまみが透明なレンズになる) にする。ホーム画面の屈折とは別のスイッチ。 */
+    val glassControls: Boolean = true,
     val accentColor: Int = 0xFF0A84FF.toInt(),
     val showStatusBar: Boolean = true,
 

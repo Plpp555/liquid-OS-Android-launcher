@@ -9,10 +9,8 @@ import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,16 +36,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aa.launcher.BuildConfig
@@ -55,25 +64,32 @@ import com.aa.launcher.R
 import com.aa.launcher.core.UpdateChecker
 import com.aa.launcher.settings.Route
 import com.aa.launcher.settings.SettingsNav
-import com.aa.launcher.ui.glass.GlassButton
+import com.aa.launcher.ui.glass.GlassParams
+import com.aa.launcher.ui.glass.GlassSource
+import com.aa.launcher.ui.glass.LocalGlassParams
 import com.aa.launcher.ui.glass.LocalGlassSource
 import com.aa.launcher.ui.glass.glassSource
+import com.aa.launcher.ui.glass.liquidGlass
 import com.aa.launcher.ui.glass.rememberGlassSource
 import com.aa.launcher.ui.theme.IosColors
 import com.aa.launcher.ui.theme.LocalLauncherSettings
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sqrt
 
 // ---- バージョン (端末の「デバイスについて」画面を参考にした、このランチャーの版の画面) ----------------------
 
 /**
- * 名前「LiqLass Launcher」と版を、色の流れる絵の上の Liquid Glass に載せた見出し。
- * ガラスは絵を層に記録して曲げて写す (Android 13 以降の試作ビルド)。それ以外では暗めのすりガラス風の膜で描く。
- * 絵は止まっていて、ガラスに触ると「ぷるん」と動き、引っ張ると少し伸びる。
+ * 名前「LiqLass Launcher」と版を、光る玉の絵の上の Liquid Glass の板に載せた見出し。
+ * 絵は黒地に大きな 2 つのガラスの玉 (手前の淡い水色と、奥の深い青) が重なり、縁が光るもの。画像は使わず描く。
+ * 板は絵を層に記録して曲げて写す (Android 13 以降の試作ビルド)。それ以外では暗めのすりガラス風の膜で描く。
+ * 名前は「LiqLass」を太く大きく、「Launcher」を少し小さく並べる。
  */
 @Composable
 internal fun LiqLassHero(modifier: Modifier = Modifier, compact: Boolean = false) {
     val settings = LocalLauncherSettings.current
-    val accent = Color(settings.accentColor)
     val source = rememberGlassSource(!settings.reduceTransparency)
     Box(
         modifier
@@ -82,66 +98,203 @@ internal fun LiqLassHero(modifier: Modifier = Modifier, compact: Boolean = false
             .clip(RoundedCornerShape(26.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        HeroArt(accent, Modifier.matchParentSize().glassSource(source))
-        CompositionLocalProvider(LocalGlassSource provides source) {
-            GlassButton(
-                onClick = null,
-                shape = RoundedCornerShape(24.dp),
-                frosted = true,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 26.dp, vertical = 14.dp),
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    val shadow = Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 1f), 8f)
-                    Text(
-                        stringResource(R.string.version_os_name),
-                        style = TextStyle(color = Color.White, fontSize = if (compact) 26.sp else 30.sp, fontWeight = FontWeight.Bold, shadow = shadow),
-                        textAlign = TextAlign.Center,
-                    )
-                    Text(
-                        stringResource(R.string.version_label, UpdateChecker.currentVersion),
-                        style = TextStyle(color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, fontWeight = FontWeight.Medium, shadow = shadow),
-                    )
-                }
-            }
+        HeroArt(Modifier.matchParentSize().glassSource(source))
+        HeroPlate(source, settings.increaseContrast, Modifier.padding(horizontal = 16.dp)) {
+            val name = stringResource(R.string.version_os_name)
+            val split = name.indexOf(' ')
+            val shadow = Shadow(Color.Black.copy(alpha = 0.45f), Offset(0f, 1f), 10f)
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(fontSize = if (compact) 30.sp else 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)) {
+                        append(if (split > 0) name.substring(0, split) else name)
+                    }
+                    if (split > 0) {
+                        withStyle(SpanStyle(fontSize = if (compact) 21.sp else 24.sp, fontWeight = FontWeight.Medium)) {
+                            append(name.substring(split))
+                        }
+                    }
+                },
+                style = TextStyle(color = Color.White, shadow = shadow),
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                stringResource(R.string.version_label, UpdateChecker.currentVersion),
+                style = TextStyle(color = Color.White.copy(alpha = 0.82f), fontSize = 15.sp, fontWeight = FontWeight.Medium, shadow = shadow),
+            )
         }
     }
 }
 
-/** 見出しの後ろの絵。深い青の上に色の玉と、屈折が分かるよう細い輪と点を描く (変わらないので一度だけ組み立てる)。 */
+/**
+ * 名前を載せる Liquid Glass の板 (触っても動かない)。後ろの絵の層があれば liquidGlass で絵をぼかして縁で曲げ、
+ * なければ暗い膜を塗る。どちらも上側の光と、左上が明るい縁を描く。
+ */
 @Composable
-private fun HeroArt(accent: Color, modifier: Modifier) {
+private fun HeroPlate(source: GlassSource?, contrast: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(24.dp)
+    val lens = source != null
+    val params = GlassParams(dark = true, opacity = 0.2f, increaseContrast = contrast, refraction = true)
+    CompositionLocalProvider(LocalGlassSource provides source, LocalGlassParams provides params) {
+        Column(
+            modifier
+                .then(if (lens) Modifier.liquidGlass(shape, rim = false) else Modifier)
+                .drawWithCache {
+                    val r = CornerRadius(24.dp.toPx())
+                    val fill = Brush.verticalGradient(
+                        if (lens) {
+                            listOf(Color.White.copy(alpha = 0.13f), Color.White.copy(alpha = 0.04f))
+                        } else {
+                            listOf(Color(0xFF0B1530).copy(alpha = 0.55f), Color(0xFF0B1530).copy(alpha = 0.42f))
+                        },
+                    )
+                    val sheen = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent), endY = size.height * 0.5f)
+                    val rimWidth = (if (contrast) 1.5f else 1f).dp.toPx()
+                    val rim = Brush.linearGradient(
+                        0f to Color.White.copy(alpha = 0.6f),
+                        0.5f to Color.White.copy(alpha = 0.06f),
+                        1f to Color.White.copy(alpha = 0.28f),
+                        start = Offset.Zero,
+                        end = Offset(size.width, size.height),
+                    )
+                    onDrawBehind {
+                        drawRoundRect(fill, cornerRadius = r)
+                        drawRoundRect(sheen, cornerRadius = r)
+                        val inset = rimWidth / 2f
+                        drawRoundRect(
+                            rim,
+                            topLeft = Offset(inset, inset),
+                            size = Size(size.width - rimWidth, size.height - rimWidth),
+                            cornerRadius = CornerRadius(r.x - inset),
+                            style = Stroke(rimWidth),
+                        )
+                    }
+                }
+                .padding(horizontal = 24.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            content()
+        }
+    }
+}
+
+/** 見出しの後ろの絵。黒地に光るガラスの玉が 2 つ重なる (変わらないので大きさが決まったときに一度だけ組み立てる)。 */
+@Composable
+private fun HeroArt(modifier: Modifier) {
     Canvas(
         modifier.drawWithCache {
             val w = size.width
             val h = size.height
-            val base = Brush.linearGradient(listOf(Color(0xFF0B1E4D), Color(0xFF2A0F5C)), start = Offset.Zero, end = Offset(w, h))
-            val blobs = listOf(
-                Triple(accent, Offset(w * 0.16f, h * 0.30f), h * 0.62f),
-                Triple(Color(0xFF00D5FF), Offset(w * 0.84f, h * 0.18f), h * 0.58f),
-                Triple(Color(0xFFFF4FA3), Offset(w * 0.72f, h * 0.98f), h * 0.66f),
-                Triple(Color(0xFFFFB340), Offset(w * 0.26f, h * 1.02f), h * 0.48f),
-            ).map { (c, at, r) -> Triple(Brush.radialGradient(listOf(c.copy(alpha = 0.95f), c.copy(alpha = 0f)), at, r), at, r) }
-            val dot = 1.2.dp.toPx()
-            val step = 14.dp.toPx()
-            val ring = 1.5.dp.toPx()
+            val px = 1.dp.toPx()
+            val back = HeroOrb(Offset(w * 0.63f, h * 0.84f), h * 0.60f, body = Color(0xFF1C4FE0), glow = Color(0xFF2F6BFF), rim = Color(0xFF8DB6FF))
+            val front = HeroOrb(Offset(w * 0.39f, h * 0.30f), h * 0.56f, body = Color(0xFF7CC8FF), glow = Color(0xFF8FD3FF), rim = Color(0xFFE6F6FF))
+            val ambient = Brush.radialGradient(
+                listOf(Color(0xFF0B2350).copy(alpha = 0.55f), Color.Transparent),
+                center = Offset(w * 0.5f, h * 0.55f),
+                radius = max(w, h) * 0.75f,
+            )
+            val frontPath = Path().apply { addOval(Rect(front.center, front.radius)) }
+            val backPath = Path().apply { addOval(Rect(back.center, back.radius)) }
+            val overlap = Path().apply { op(frontPath, backPath, PathOperation.Intersect) }
+            val overlapGlow = Brush.radialGradient(
+                listOf(Color(0xFFBFE6FF).copy(alpha = 0.30f), Color(0xFF4F8BFF).copy(alpha = 0.10f), Color.Transparent),
+                center = Offset((front.center.x + back.center.x) / 2f, (front.center.y + back.center.y) / 2f),
+                radius = min(front.radius, back.radius),
+            )
+            val flares = orbIntersections(front, back).map { at ->
+                at to Brush.radialGradient(listOf(Color.White.copy(alpha = 0.95f), Color(0xFF9FD8FF).copy(alpha = 0.35f), Color.Transparent), at, 14f * px)
+            }
+            val orbs = listOf(back, front).map { it to it.brushes() }
             onDrawBehind {
-                drawRect(base)
-                blobs.forEach { (b, at, r) -> drawCircle(b, r, at) }
-                val c = Offset(w / 2f, h / 2f)
-                drawCircle(Color.White.copy(alpha = 0.28f), h * 0.40f, c, style = Stroke(ring))
-                drawCircle(Color.White.copy(alpha = 0.18f), h * 0.62f, c, style = Stroke(ring))
-                var y = step / 2f
-                while (y < h) {
-                    var x = step / 2f
-                    while (x < w) {
-                        drawCircle(Color.White.copy(alpha = 0.14f), dot, Offset(x, y))
-                        x += step
-                    }
-                    y += step
-                }
+                drawRect(Color(0xFF010205))
+                drawRect(ambient)
+                orbs.forEach { (orb, b) -> drawOrb(orb, b, px) }
+                // 重なった所は光が足されて明るく、交わる 2 点はきらりと光る
+                drawPath(overlap, overlapGlow, blendMode = BlendMode.Screen)
+                drawPath(overlap, Color(0xFFDDF2FF).copy(alpha = 0.55f), style = Stroke(1.2f * px), blendMode = BlendMode.Screen)
+                flares.forEach { (at, b) -> drawCircle(b, 14f * px, at, blendMode = BlendMode.Screen) }
             }
         },
     ) {}
+}
+
+/** 光るガラスの玉 (中心・半径・中の色・外の光・縁の色)。 */
+private class HeroOrb(val center: Offset, val radius: Float, val body: Color, val glow: Color, val rim: Color) {
+    class Brushes(val halo: Brush, val fill: Brush, val caustic: Brush, val specular: Brush, val rim: Brush)
+
+    fun brushes(): Brushes {
+        val r = radius
+        val haloR = r * 1.42f
+        val edge = r / haloR
+        return Brushes(
+            // 縁の外へにじむ光
+            halo = Brush.radialGradient(
+                0f to Color.Transparent,
+                edge * 0.82f to glow.copy(alpha = 0.06f),
+                edge to glow.copy(alpha = 0.55f),
+                (edge + 1f) / 2f to glow.copy(alpha = 0.12f),
+                1f to Color.Transparent,
+                center = center,
+                radius = haloR,
+            ),
+            // 中は暗めに透け、縁に近いほど明るい (フレネル)
+            fill = Brush.radialGradient(
+                0f to body.copy(alpha = 0.10f),
+                0.55f to body.copy(alpha = 0.22f),
+                0.82f to body.copy(alpha = 0.55f),
+                0.95f to lerp(body, Color.White, 0.45f).copy(alpha = 0.85f),
+                1f to Color.White.copy(alpha = 0.92f),
+                center = center,
+                radius = r,
+            ),
+            // 下の内側に集まる光
+            caustic = Brush.radialGradient(
+                listOf(Color.White.copy(alpha = 0.32f), rim.copy(alpha = 0.10f), Color.Transparent),
+                center = center + Offset(0f, r * 0.80f),
+                radius = r * 0.62f,
+            ),
+            // 左上の映り込み (玉の上は見出しの外に出ることがあるので、見える高さに置く)
+            specular = Brush.radialGradient(
+                listOf(Color.White.copy(alpha = 0.55f), Color.Transparent),
+                center = center + Offset(-r * 0.46f, -r * 0.42f),
+                radius = r * 0.30f,
+            ),
+            // 縁の線 (上と右下が明るい)
+            rim = Brush.sweepGradient(
+                0f to rim.copy(alpha = 0.55f),
+                0.25f to rim.copy(alpha = 0.95f),
+                0.5f to rim.copy(alpha = 0.45f),
+                0.75f to Color.White.copy(alpha = 1f),
+                1f to rim.copy(alpha = 0.55f),
+                center = center,
+            ),
+        )
+    }
+}
+
+private fun DrawScope.drawOrb(orb: HeroOrb, b: HeroOrb.Brushes, px: Float) {
+    val c = orb.center
+    val r = orb.radius
+    drawCircle(b.halo, r * 1.42f, c, blendMode = BlendMode.Screen)
+    drawCircle(b.fill, r, c, blendMode = BlendMode.Screen)
+    // 内側の光は玉の形に切り抜く
+    drawCircle(b.caustic, r * 0.62f, c + Offset(0f, r * 0.80f), blendMode = BlendMode.Screen)
+    drawOval(b.specular, Offset(c.x - r * 0.76f, c.y - r * 0.57f), Size(r * 0.60f, r * 0.30f), blendMode = BlendMode.Screen)
+    // 縁は少し色が分かれる (赤みと青みを左右にずらす)
+    drawCircle(Color(0xFFFF6A9A).copy(alpha = 0.22f), r + 1.2f * px, c + Offset(1.2f * px, 0f), style = Stroke(1.2f * px), blendMode = BlendMode.Screen)
+    drawCircle(Color(0xFF3CF0FF).copy(alpha = 0.26f), r + 1.2f * px, c - Offset(1.2f * px, 0f), style = Stroke(1.2f * px), blendMode = BlendMode.Screen)
+    drawCircle(b.rim, r - 0.75f * px, c, style = Stroke(1.5f * px), blendMode = BlendMode.Screen)
+}
+
+/** 2 つの玉の縁が交わる点 (交わらなければ空)。 */
+private fun orbIntersections(a: HeroOrb, b: HeroOrb): List<Offset> {
+    val d = (b.center - a.center).getDistance()
+    if (d <= 0f || d >= a.radius + b.radius || d <= abs(a.radius - b.radius)) return emptyList()
+    val along = (a.radius * a.radius - b.radius * b.radius + d * d) / (2f * d)
+    val half = sqrt(max(a.radius * a.radius - along * along, 0f))
+    val dir = (b.center - a.center) / d
+    val mid = a.center + dir * along
+    val perp = Offset(-dir.y, dir.x)
+    return listOf(mid + perp * half, mid - perp * half)
 }
 
 @Composable
@@ -269,33 +422,21 @@ private fun StatusLine(text: String, color: Color) {
     Text(text, color = color, fontSize = 15.sp, textAlign = TextAlign.Center)
 }
 
-/** 画面の主な操作のボタン (アップデート)。Liquid Glass ボタンがオンなら色付きのガラス、オフなら塗りのボタン。 */
+/** 画面の主な操作のボタン (アップデート)。アクセントの色で塗った丸いボタン。 */
 @Composable
 private fun PrimaryButton(title: String, onClick: () -> Unit) {
     val accent = MaterialTheme.colorScheme.primary
-    val glass = LocalLauncherSettings.current.glassButtons
-    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.Center) {
-        if (glass) {
-            GlassButton(
-                onClick = onClick,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                tint = accent,
-            ) {
-                Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            }
-        } else {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .clip(CircleShape)
-                    .background(accent)
-                    .clickable(onClick = onClick),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+            .height(52.dp)
+            .clip(CircleShape)
+            .background(accent)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
     }
     Spacer(Modifier.height(4.dp))
 }

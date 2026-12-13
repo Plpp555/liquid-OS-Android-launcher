@@ -147,7 +147,7 @@ app/src/main/java/com/aa/launcher/
     ├── theme/Theme.kt        LauncherTheme、LocalLauncherSettings、LocalIsDark、IosColors、アニメ速度ヘルパー
     ├── glass/Glass.kt        Liquid Glass (Modifier.liquidGlass / Node 実装)、GlassParams、glassFill、blurCompat
     ├── glass/GlassRefraction.kt  縁の屈折と色の分散 (RenderEffect + AGSL, Android 13+、試作: 標準版の debug のみ)
-    ├── glass/GlassButton.kt  Liquid Glass のボタン (押すとふくらむ・引っ張ると伸びる・押した所の光。設定画面で使う)
+    ├── glass/GlassControls.kt  Liquid Glass のスイッチとスライダー (つまみが透明なレンズになる。設定画面で使う)
     ├── common/Common.kt      AppIconImage、rememberIconSpec、バッジ、MinusBadge、ActionSheet、GlassSearchField 等
     ├── common/Controls.kt    IosSwitch、IosSlider、IosSegmented、HueBrush
     ├── home/                 ホーム画面
@@ -283,21 +283,25 @@ docs/screenshots.jpg  README 用スクリーンショット
   - 値: bendHeight = min(短辺/2, 16dp)、bendAmount = bendHeight × 1.6 (文字を載せるパネルは 1.1)、分散 0.18 (コントラストを上げる設定では 0)、
     縁の光 (フレネル) はライト 0.12 / ダーク 0.08 にクリア寄りほど強める係数。左上からの光を受ける側を強める。
   - スーパー楕円 (フォルダ) は短辺 × 0.22 の角丸四角として曲げ方を決め、形そのものは従来どおり path で切り抜く。
-- **Liquid Glass ボタン (`GlassButton.kt`)**: 設定画面のボタン (ButtonRow)・戻るボタン・確認ダイアログのボタン・アップデートのボタン。
-  設定 → 外観の「Liquid Glass ボタン」(`glassButtons`、既定オン、全ビルド) で切り替え、**ホーム画面の「屈折 (試作)」とは別のスイッチ**。オフなら従来の見た目のまま。
-  - 動きは bilalgursen/liquid-glass の GlassButton / GlassLayer (MIT) の値をそのまま移した (engine.ts の SPRINGS・PULL・GLOW、px は dp として扱う):
-    - 押すとふくらむ: 上限 1.08 倍かつ縁が 6dp まで。押す (ω16, ζ0.6)・横 (ω17, ζ0.42)・縦 (ω12, ζ0.34) を別のばねで動かすので「ぷるん」と揺れる。
-    - 押したまま動かすと付いてくる: 72dp 以下は押した所から、それより大きいものは指が縁の外に出た分だけ。ゴム (抵抗 0.55) で、届く距離は
-      小 4 + 0.15 × 長辺、大 min(10, 3 + 0.04 × 長辺)。引く向きに伸び (0.5 × 引いた量 / 大きさ、上限 0.2 / 0.12)、横は伸びの平方根で細くなる。
-      離すと約 0.5 秒・行き過ぎ 0.42 (減衰比 0.58) で戻る。スクロールの中では縦の引っ張りはスクロールが優先 (Final パスで消費を見て押すのをやめる)。
-    - 押した所から光がともり、0.2 秒以上残って、離すと広がりながら消える (届く範囲は高さ × 1.65、広がり × 3。小さいボタンは 0.7 / 0.7)。
-    - 「視差効果を減らす」ではふくらみと引っ張りをせず、光だけ。
-  - 見た目は無地の背景でも輪郭が分かるよう独自に描く: 上が明るく下が少し灰色の塗り・上部の光・内側の光・左上が明るく右下が暗い縁・
-    ライトでは薄い輪郭線・ぼかしを使わない数段のやわらかい影。色付き (tint) は強調するボタン、frosted は色の多い絵の上の暗めのすりガラス。
-  - 指の位置は変形 (graphicsLayer) より前で読む (ボタンが動いても指との位置関係がずれない)。値は描画の中でだけ読むので、動いても再コンポーズしない。
-  - 屈折: 後ろの画面の層 (`LocalGlassSource`) があり、屈折が使えるビルド・端末 (`RefractionSupport.available`) なら、liquidGlass の画面写しで後ろを曲げる。
-    設定画面では、ページの中身を `glassSource` に記録して上に浮かぶ戻るボタンだけに渡す (行の中のボタンには渡さない。自分を含む層を読むと循環するため)。
-    ページが下にスクロールした状態では、上端の帯を不透明な色から下へ薄れるグラデーションにして、中身がボタンの後ろを流れるようにした。
+- **Liquid Glass のスイッチとスライダー (`GlassControls.kt`)**: 設定画面のスイッチ (`SwitchRow`・プライバシーのアプリごとのスイッチ) と
+  スライダー (`SliderRow`)。`SettingsSwitch` / `SettingsSlider` が設定 → 外観の「Liquid Glass のスイッチとスライダー」(`glassControls`、既定オン、全ビルド)
+  を見て、オンなら `GlassSwitch` / `GlassSlider`、オフなら従来の `IosSwitch` / `IosSlider`。**ホーム画面の「屈折 (試作)」とは別のスイッチ**。
+  ホーム画面の編集の中のスライダー (EditOverlays) は従来のまま。
+  - bilalgursen/liquid-glass (MIT) の controls/Switch.tsx・RangeSlider.tsx と controls/glass (physics.ts・draw.ts・runtime.ts) を移した。
+    寸法・ばね・レンズの値は参考の設計単位のまま使い、高さから dp に換算する (スイッチは高さ 28dp = 60 単位で幅 64dp、スライダーはトラック 12dp = 32 単位)。
+    - ばね: 参考の stepSpring (減衰ばねの厳密解)。押す ω16 ζ0.6。スイッチのつまみは ω15 ζ0.7 (引っ張り中は ω40 ζ1)、スライダーの値は ω30 ζ1。
+    - つまみは止まっている間は白い板 (frost)。押す・切り替わって動く間は pressedLens で透明なレンズにふくらむ
+      (スイッチは 81×51 → 1.55 倍、スライダーは 132×68 → 245×120)。屈折・色の分散・縁の光・内側の陰・集光・影が clear (= 1 − frost) に合わせて強まる。
+    - スイッチ: タップで切り替え、つまみを引っ張って動かせる。離したとき直前 80ms で 0.11dp/ms 以上なら、はじいた向き。それ以外は半分を越えたか。
+      縦に動いて親 (スクロール) が使ったら何も切り替えない。オンの色は従来のスイッチに合わせて緑 (参考は青)。
+    - スライダー: つまみ以外を押すとそこへ移り、以後は相対的に動かす。動く速さでレンズが横に伸びて縦に縮む (±0.04)。
+      端ではレンズを内側に寄せる (参考と同じ)。スクロールに取られて動かしていなければ押す前の値に戻す。trackBrush (色相など) はトラックをそのブラシで描く。
+  - レンズ (Android 13 以降): トラックを余白付きの層 (GraphicsLayer) に描き、その層に参考のレンズのシェーダを AGSL に移した RenderEffect をかける
+    (`ControlLens`。画像をシェーダから直接読まない。作れなければ以後は使わない)。参考との違い: ミップマップのぼかしと指の位置の光はない、
+    fwidth の代わりに 0.75 画素で縁をなめらかにする、止まっている白い板にも影を付ける (設定の行は白いので輪郭が消えるため。`REST_SHADOW` 倍)。
+    それより前の端末では同じ動きで、曲げずに白い板・透明なレンズの形・縁・影を描く。
+  - 動いている間 (押している・ばねが止まるまで) だけ withFrameNanos でフレームを回し、止まったら描き直さない。「視差効果を減らす」ではばねを使わず、すぐ止める。
+  - シェーダは skia-python (Skia 144) でコンパイルと描画を確かめた (止まっている板・押したレンズ・動いている途中)。
 
 ### 6.6 壁紙 (core/Wallpapers.kt)
 - ソース: BUILTIN (コード生成のグラデーション 8 種、画面の 1/2 解像度で生成) / CUSTOM (写真) / SYSTEM (ウィンドウ越しに表示)。
@@ -364,7 +368,9 @@ docs/screenshots.jpg  README 用スクリーンショット
   controlcenter, accessibility, backup, about。**ルート指定で開くときは FLAG_ACTIVITY_CLEAR_TASK** を付ける (既存タスクがあると指定が無視されるため)。
 - 「設定に認証を要求」がオンなら起動時に AppLock 認証。
 - **バージョン** (`Route.Version`、キー `version`): 端末の「デバイスについて」画面 (ColorOS・OriginOS・realme UI) を参考にした画面。ルートの上から 2 つ目。
-  見出しは色の玉と細い輪・点の絵の上に Liquid Glass の板を置き、名前「**LiqLass Launcher**」(`version_os_name`、翻訳しない) と版を載せる。
+  見出しは黒地に光るガラスの玉が 2 つ重なる絵 (手前の淡い水色・奥の深い青。縁の光・外へのにじみ・内側の集光・左上の映り込み・縁の色の分かれ・
+  重なった所の光。ユーザーの参考画像をもとに画像を使わず描く) の上に Liquid Glass の板を置き、名前「**LiqLass Launcher**」(`version_os_name`、翻訳しない)
+  と版を載せる。名前は最初の空白で分け、「LiqLass」を太字 34sp、「Launcher」を 24sp で同じ行に並べる (アップデートの画面では 30 / 21sp)。
   板は絵を `glassSource` に記録して曲げて写す (屈折が使えるビルド・端末だけ。それ以外は暗めの膜)。その下に「アップデート」(状態を右に表示)、
   版・エディション・ビルド (公開版/テスト版)・Android・端末、ライセンス (MIT と著作権表示)。
 - **アップデート** (`Route.Update`、キー `update`): 端末のソフトウェアアップデート画面を参考にした画面。`UpdateChecker` が
@@ -478,9 +484,10 @@ docs/screenshots.jpg  README 用スクリーンショット
 
 ## 9. 既知の不具合・注意点
 
-- Liquid Glass ボタン・バージョン・アップデートの画面は実機では未確認 (エミュレータのみ)。特に、ボタンの揺れ方・引っ張り・光の強さ、
-  Android 6.0 の端末で api.github.com に接続できるか (古い端末の証明書) は未確認。接続できないときは「確認できませんでした」と Releases のページへの案内になる。
-- 戻るボタンの屈折は、ボタンがふくらんだり引っ張られたりしている間、写す位置の計算に変形を含めない (一瞬ずれる程度。止まれば合う)。
+- Liquid Glass のスイッチとスライダー・バージョン・アップデートの画面は実機では未確認 (エミュレータのみ)。特に、レンズの見え方と動き (スイッチのはじき、
+  スライダーの伸び)、レンズの負荷 (動いている間は毎フレーム RenderEffect を作り直す)、Android 6.0 の端末で api.github.com に接続できるか
+  (古い端末の証明書) は未確認。接続できないときは「確認できませんでした」と Releases のページへの案内になる。
+- スライダーのレンズは押すと上下と端に少しはみ出す (参考と同じ)。右端の値で押すと、行の右のアイコンがレンズの上に重なる。
 - 縁の屈折 (試作) の最初の方式 (BitmapShader) は実機 (REDMAGIC) でガラスが黒くなり、壁紙が描かれず残像が出た。層 + RenderEffect に作り直した版の
   実機での見た目・負荷 (特に低価格の端末) は未確認。おかしいときは設定 → 外観の「屈折 (試作)」をオフにすると従来の描き方に戻る。
 - 実機での検証は未実施 (エミュレータのみ)。特に以下はエミュレータで未確認:
@@ -541,7 +548,8 @@ docs/screenshots.jpg  README 用スクリーンショット
 | 8267f6c / 4f27674 (PR #4) | リポジトリ名の変更 (`-aa` → `liquid-OS-Android-launcher`) に合わせてリンクを更新。テスト版 (debug) を専用のワークフロー「Android CI (debug)」(android-debug.yml) に分離。Android CI はビルドと lint の確認だけ |
 | fca4683 (PR #5) | **Dynamic Island 版 (テスト版)**: product flavor `standard` / `island`、`ui/island/DynamicIsland.kt` (カメラ穴を中心に配置、充電・再生中の音楽、ぽよん、Liquid Glass のポップアップ。タブレット・折りたたみでは出さない)、Island 版のテスト版 Artifact、`smoke_island.sh` と擬似メディア。設定画面の `taskAffinity` をアプリごとに (`${applicationId}.settings`。標準版・Island 版・debug を並べて入れたとき別のアプリの設定が開くのを防ぐ)。Release は標準版だけ |
 | fd61c58 | **屈折の試作を作り直し**: 実機 (REDMAGIC) で BitmapShader 方式がガラスを黒くし、壁紙が描かれず残像が出たため、層 + RenderEffect 方式 (Kyant 版と同じ) に変更。メニュー・シート等は後ろのアイコンや文字も曲げて写す (`glassSource` / `LocalGlassSource`)。曲げる向きを内向きに修正。設定に「屈折 (試作)」スイッチ。スモークテストのメニュー・コントロールセンターのスクリーンショットを 720px に |
-| (次のコミット) | **表示から他社の名前を除く・Liquid Glass ボタン・バージョンとアップデートの画面** (ユーザーの指示): 「Siri からの提案」→「App の提案」など、iOS・Siri・Apple を含む表示文字を言い換え (情報画面の注記は「オープンソースのプロジェクト」と著作権表示・MIT License に)。設定画面のボタン・戻るボタン・確認ダイアログをbilalgursen/liquid-glass の GlassButton の動きの Liquid Glass ボタンに (`GlassButton.kt`、屈折とは別のスイッチ)。ルートに「バージョン」、その中に「アップデート」(GitHub Releases の最新の公開版と比べ、「アップデート可能」ならボタンで Releases のページを開く、それ以外は「最新です」)。名前は「LiqLass Launcher」。INTERNET 権限を追加し、README のプライバシーの記述を更新 |
+| d624b55 | **表示から他社の名前を除く・Liquid Glass ボタン・バージョンとアップデートの画面** (ユーザーの指示): 「Siri からの提案」→「App の提案」など、iOS・Siri・Apple を含む表示文字を言い換え (情報画面の注記は「オープンソースのプロジェクト」と著作権表示・MIT License に)。設定画面のボタン・戻るボタン・確認ダイアログをbilalgursen/liquid-glass の GlassButton の動きの Liquid Glass ボタンに (`GlassButton.kt`、屈折とは別のスイッチ)。ルートに「バージョン」、その中に「アップデート」(GitHub Releases の最新の公開版と比べ、「アップデート可能」ならボタンで Releases のページを開く、それ以外は「最新です」)。名前は「LiqLass Launcher」。INTERNET 権限を追加し、README のプライバシーの記述を更新 |
+| (次のコミット) | **設定のスイッチとスライダーを Liquid Glass に・ボタンは元に戻す・バージョンの見出しを作り直す** (ユーザーの指示。前回の「ボタン」は指示の取り違え): bilalgursen/liquid-glass の Switch と RangeSlider を `GlassControls.kt` に移植 (ばね・pressedLens・レンズのシェーダを AGSL に。Android 13 以降は層 + RenderEffect で曲げ、それより前は形だけ)。設定の SwitchRow・SliderRow・プライバシーのスイッチで使い、外観の「Liquid Glass のスイッチとスライダー」(`glassControls`) で従来のものに戻せる。`GlassButton.kt` を削除し、設定のボタン・戻るボタン・確認ダイアログ・アップデートのボタンを d624b55 より前の見た目に戻した。バージョンの見出しは黒地に光るガラスの玉が重なる絵に作り直し、名前は「LiqLass」を太く大きく、「Launcher」を少し小さく |
 | 3e36877, 9d30289 | **Liquid Glass の縁の屈折を試作** (AGSL, Android 13+、標準版の debug のみ): Kyant0/AndroidLiquidGlass の SDF と縁のカーブ、bilalgursen/liquid-glass の 3 回読みの色分散を、このランチャーの事前ぼかし背景・フィル・リムと組み合わせた (6.5)。THIRD_PARTY_NOTICES.md 追加 |
 | v1.1.0 | **Dynamic Island 版を含む公開版** (2026-10-29、ユーザーの実機確認後に Release ワークフローの手動実行)。https://github.com/Plpp555/liquid-OS-Android-launcher/releases/tag/v1.1.0 、`LiquidLauncher-1.1.0.apk` (SHA-256 `3d97e222…6e20`)、`LiquidLauncherIsland-1.1.0.apk` (`735b5aba…b0b8`)、どちらも非公開の鍵 (`f5ca2ccb…c6fe`) |
 | 4a76103 (PR #5) | Release ワークフローで Dynamic Island 版も公開 (`LiquidLauncherIsland-<版>.apk`)、CHANGELOG に 1.1.0、README |
@@ -618,7 +626,7 @@ docs/screenshots.jpg  README 用スクリーンショット
   公開版に入れるときは THIRD_PARTY_NOTICES の内容をアプリ内 (設定の情報画面など) にも表示する。
   メニュー等は後ろのアイコンや文字も写す (実装済み)。ホーム画面の中のガラス (ドック等) の後ろは壁紙だけなので壁紙を使う。
 - フォルダ/メニューのアニメーション中のガラス背景の拡大率対応。
-- Liquid Glass ボタン・バージョン/アップデートの画面: ユーザーの実機確認後に main へマージ。公開するときは CHANGELOG に「INTERNET 権限を追加
+- Liquid Glass のスイッチとスライダー・バージョン/アップデートの画面: ユーザーの実機確認後に main へマージ。公開するときは CHANGELOG に「INTERNET 権限を追加
   (アップデートの確認だけに使う)」と書く。README の説明文にはまだ「iOS 27 スタイル」の表現が残っている (アプリの表示ではないので今回は変えていない)。
 - App ライブラリから直接ホームへドラッグ。
 - スマートスタック (ウィジェットの重ね) 。

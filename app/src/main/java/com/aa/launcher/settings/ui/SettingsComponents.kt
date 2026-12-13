@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -36,14 +35,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -60,10 +57,8 @@ import androidx.compose.ui.window.Dialog
 import com.aa.launcher.ui.common.IosSegmented
 import com.aa.launcher.ui.common.IosSlider
 import com.aa.launcher.ui.common.IosSwitch
-import com.aa.launcher.ui.glass.GlassButton
-import com.aa.launcher.ui.glass.LocalGlassSource
-import com.aa.launcher.ui.glass.glassSource
-import com.aa.launcher.ui.glass.rememberGlassSource
+import com.aa.launcher.ui.glass.GlassSlider
+import com.aa.launcher.ui.glass.GlassSwitch
 import com.aa.launcher.ui.theme.LocalIsDark
 import com.aa.launcher.ui.theme.LocalLauncherSettings
 
@@ -99,16 +94,10 @@ fun SettingsPage(
     val density = LocalDensity.current
     val collapsed = scroll.value > with(density) { 40.dp.toPx() }
     val accent = MaterialTheme.colorScheme.primary
-    val settings = LocalLauncherSettings.current
-    val glassButtons = settings.glassButtons
-    // Liquid Glass ボタンがオンのとき、ページの中身を層に記録して、上に浮かぶ戻るボタンが曲げて写す (使える端末だけ)
-    val source = rememberGlassSource(glassButtons && !settings.reduceTransparency)
-    val background = SettingsColors.background()
-    Box(Modifier.fillMaxSize().background(background)) {
+    Box(Modifier.fillMaxSize().background(SettingsColors.background())) {
         Column(
             Modifier
                 .fillMaxSize()
-                .then(if (source != null) Modifier.glassSource(source).background(background) else Modifier)
                 .verticalScroll(scroll)
                 .statusBarsPadding()
                 .padding(top = 44.dp)
@@ -129,38 +118,11 @@ fun SettingsPage(
         Box(
             Modifier
                 .fillMaxWidth()
-                .then(
-                    when {
-                        !collapsed -> Modifier
-                        // ガラスのボタンのときは、上端だけを隠して下へ薄れる帯にし、中身がボタンの後ろを流れるようにする
-                        glassButtons -> Modifier.background(
-                            Brush.verticalGradient(
-                                0f to background,
-                                0.6f to background.copy(alpha = 0.92f),
-                                1f to background.copy(alpha = 0f),
-                            ),
-                        )
-                        else -> Modifier.background(SettingsColors.bar())
-                    },
-                )
+                .background(if (collapsed) SettingsColors.bar() else Color.Transparent)
                 .statusBarsPadding()
                 .height(44.dp),
         ) {
-            if (onBack != null && glassButtons) {
-                CompositionLocalProvider(LocalGlassSource provides source) {
-                    GlassButton(
-                        onClick = onBack,
-                        modifier = Modifier.align(Alignment.CenterStart).padding(start = 8.dp).height(38.dp),
-                        contentPadding = PaddingValues(start = 8.dp, end = if (backLabel != null) 14.dp else 9.dp),
-                    ) {
-                        Icon(Icons.Rounded.ArrowBackIosNew, null, tint = accent, modifier = Modifier.size(18.dp))
-                        if (backLabel != null) {
-                            Spacer(Modifier.width(2.dp))
-                            Text(backLabel, color = accent, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
-                        }
-                    }
-                }
-            } else if (onBack != null) {
+            if (onBack != null) {
                 Row(
                     Modifier
                         .align(Alignment.CenterStart)
@@ -337,7 +299,34 @@ fun SwitchRow(
     RowBase({ onChange(!checked) }, icon, iconColor, enabled) {
         TitleBlock(title, subtitle, Modifier.weight(1f), if (enabled) SettingsColors.label() else SettingsColors.secondary())
         Spacer(Modifier.width(8.dp))
-        IosSwitch(checked, onChange, enabled = enabled)
+        SettingsSwitch(checked, onChange, enabled = enabled)
+    }
+}
+
+/** 設定画面のスイッチ。「Liquid Glass のスイッチとスライダー」がオンなら Liquid Glass のスイッチ、オフなら従来のスイッチ。 */
+@Composable
+fun SettingsSwitch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    if (LocalLauncherSettings.current.glassControls) {
+        GlassSwitch(checked, onChange, modifier, enabled)
+    } else {
+        IosSwitch(checked, onChange, modifier, enabled)
+    }
+}
+
+/** 設定画面のスライダー。切り替えは [SettingsSwitch] と同じ。 */
+@Composable
+fun SettingsSlider(
+    value: Float,
+    onChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    range: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0,
+    trackBrush: androidx.compose.ui.graphics.Brush? = null,
+) {
+    if (LocalLauncherSettings.current.glassControls) {
+        GlassSlider(value, onChange, modifier, range, steps, trackBrush)
+    } else {
+        IosSlider(value, onChange, modifier, range, steps, trackBrush)
     }
 }
 
@@ -407,7 +396,7 @@ fun SliderRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             startIcon?.let { Icon(it, null, tint = SettingsColors.secondary(), modifier = Modifier.size(18.dp)) }
             startLabel?.let { Text(it, color = SettingsColors.secondary(), fontSize = 13.sp) }
-            IosSlider(value, onChange, Modifier.weight(1f).padding(horizontal = 10.dp), range, steps, trackBrush)
+            SettingsSlider(value, onChange, Modifier.weight(1f).padding(horizontal = 10.dp), range, steps, trackBrush)
             endLabel?.let { Text(it, color = SettingsColors.secondary(), fontSize = 13.sp) }
             endIcon?.let { Icon(it, null, tint = SettingsColors.secondary(), modifier = Modifier.size(24.dp)) }
         }
@@ -456,10 +445,6 @@ fun StepperRow(title: String, value: Int, range: IntRange, onChange: (Int) -> Un
 
 @Composable
 fun ButtonRow(title: String, onClick: () -> Unit, destructive: Boolean = false, enabled: Boolean = true, icon: ImageVector? = null, iconColor: Color = Color(0xFF8E8E93)) {
-    if (LocalLauncherSettings.current.glassButtons) {
-        GlassButtonRow(title, onClick, destructive, enabled, icon, iconColor)
-        return
-    }
     RowBase(onClick, icon, iconColor, enabled) {
         Text(
             title,
@@ -470,31 +455,6 @@ fun ButtonRow(title: String, onClick: () -> Unit, destructive: Boolean = false, 
             },
             fontSize = 17.sp,
         )
-    }
-}
-
-/** Liquid Glass ボタンがオンのときの ButtonRow。行の中に、押すとふくらむガラスのボタンを置く。 */
-@Composable
-private fun GlassButtonRow(title: String, onClick: () -> Unit, destructive: Boolean, enabled: Boolean, icon: ImageVector?, iconColor: Color) {
-    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp)) {
-        GlassButton(
-            onClick = onClick,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-            enabled = enabled,
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        ) {
-            if (icon != null) {
-                SettingsIcon(icon, iconColor, 24.dp)
-                Spacer(Modifier.width(10.dp))
-            }
-            Text(
-                title,
-                color = if (destructive) Color(0xFFFF3B30) else MaterialTheme.colorScheme.primary,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center,
-            )
-        }
     }
 }
 
@@ -556,47 +516,25 @@ fun IosAlert(
                     Text(message, color = SettingsColors.label(), fontSize = 13.sp, textAlign = TextAlign.Center)
                 }
             }
-            if (LocalLauncherSettings.current.glassButtons) {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    GlassButton(onClick = onDismiss, modifier = Modifier.weight(1f).height(44.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                        Text(cancelLabel, color = SettingsColors.label(), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    GlassButton(
-                        onClick = {
-                            onConfirm()
-                            onDismiss()
-                        },
-                        modifier = Modifier.weight(1f).height(44.dp),
-                        tint = if (destructive) Color(0xFFFF3B30) else MaterialTheme.colorScheme.primary,
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                    ) {
-                        Text(confirmLabel, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(SettingsColors.separator()))
+            Row(Modifier.fillMaxWidth().height(46.dp)) {
+                Box(Modifier.weight(1f).fillMaxSize().clickable(onClick = onDismiss), contentAlignment = Alignment.Center) {
+                    Text(cancelLabel, color = MaterialTheme.colorScheme.primary, fontSize = 17.sp)
                 }
-            } else {
-                Box(Modifier.fillMaxWidth().height(0.5.dp).background(SettingsColors.separator()))
-                Row(Modifier.fillMaxWidth().height(46.dp)) {
-                    Box(Modifier.weight(1f).fillMaxSize().clickable(onClick = onDismiss), contentAlignment = Alignment.Center) {
-                        Text(cancelLabel, color = MaterialTheme.colorScheme.primary, fontSize = 17.sp)
-                    }
-                    Box(Modifier.width(0.5.dp).fillMaxSize().background(SettingsColors.separator()))
-                    Box(
-                        Modifier.weight(1f).fillMaxSize().clickable {
-                            onConfirm()
-                            onDismiss()
-                        },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            confirmLabel,
-                            color = if (destructive) Color(0xFFFF3B30) else MaterialTheme.colorScheme.primary,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
+                Box(Modifier.width(0.5.dp).fillMaxSize().background(SettingsColors.separator()))
+                Box(
+                    Modifier.weight(1f).fillMaxSize().clickable {
+                        onConfirm()
+                        onDismiss()
+                    },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        confirmLabel,
+                        color = if (destructive) Color(0xFFFF3B30) else MaterialTheme.colorScheme.primary,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
         }
