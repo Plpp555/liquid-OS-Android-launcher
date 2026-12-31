@@ -32,4 +32,4 @@ jobs:
 
       # minSdk (Android 6.0) より新しい API を分岐なしで呼んでいないか (NewApi) を確認する
       - name: Lint (NewApi)
-        run: ./gradlew --no-daemon lintStandardDebug lintIslandDebug || { cat app/build/reports/lint-results-*.txt; exit 1; }
+        run: ./gradlew --no-daemon lintStandardDebug lintIslandDebug lintDevdevDebug || { cat app/build/reports/lint-results-*.txt; exit 1; }

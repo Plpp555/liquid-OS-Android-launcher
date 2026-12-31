@@ -1,10 +1,6 @@
 package com.aa.launcher.ui.home
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -71,13 +67,17 @@ import com.aa.launcher.ui.common.rememberIconSpec
 import com.aa.launcher.ui.glass.liquidGlass
 import com.aa.launcher.ui.theme.LocalIsDark
 import com.aa.launcher.ui.theme.LocalLauncherSettings
+import com.aa.launcher.ui.tuning.fluidFadeIn
+import com.aa.launcher.ui.tuning.fluidFadeOut
+import com.aa.launcher.ui.tuning.fluidSlideInVertically
+import com.aa.launcher.ui.tuning.fluidSlideOutVertically
 import androidx.compose.foundation.layout.windowInsetsPadding
 
 /** iOS 18/26/27 の「カスタマイズ」シート: アイコンサイズ・スタイル・色合い・Liquid Glass。 */
 @Composable
 fun CustomizeSheet(vm: LauncherViewModel) {
     val visible = vm.customizeOpen
-    AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut()) {
+    AnimatedVisibility(visible, enter = fluidFadeIn(), exit = fluidFadeOut()) {
         Box(
             Modifier
                 .fillMaxSize()
@@ -86,8 +86,8 @@ fun CustomizeSheet(vm: LauncherViewModel) {
     }
     AnimatedVisibility(
         visible,
-        enter = slideInVertically { it } + fadeIn(),
-        exit = slideOutVertically { it } + fadeOut(),
+        enter = fluidSlideInVertically { it } + fluidFadeIn(),
+        exit = fluidSlideOutVertically { it } + fluidFadeOut(),
         modifier = Modifier.fillMaxSize(),
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
@@ -222,7 +222,7 @@ private fun StyleChip(style: IconStyle, selected: Boolean, onClick: () -> Unit) 
 @Composable
 fun EditPagesOverlay(vm: LauncherViewModel) {
     val visible = vm.editPagesOpen
-    AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut()) {
+    AnimatedVisibility(visible, enter = fluidFadeIn(), exit = fluidFadeOut()) {
         val layout = vm.layout.value
         Box(
             Modifier

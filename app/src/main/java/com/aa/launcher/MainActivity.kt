@@ -37,6 +37,7 @@ import com.aa.launcher.ui.home.LocalWidgetHost
 import com.aa.launcher.ui.home.MenuTarget
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import com.aa.launcher.ui.tuning.FrameMonitor
 import kotlinx.coroutines.launch
 
 /** ホームアプリ本体。 */
@@ -45,6 +46,8 @@ class MainActivity : ComponentActivity() {
     private val vm: LauncherViewModel by viewModels()
     private lateinit var widgetHost: WidgetHostManager
     private lateinit var frameRate: FrameRateController
+    /** フレーム時間の計測 (Dev-Dev 版だけ。それ以外は null)。 */
+    private var frameMonitor: FrameMonitor? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -55,6 +58,7 @@ class MainActivity : ComponentActivity() {
         widgetHost = WidgetHostManager(this)
         vm.widgetHost = widgetHost
         frameRate = FrameRateController(this)
+        frameMonitor = FrameMonitor.attach(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
 
         setContent {
@@ -173,6 +177,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         if (vm.widgetHost === widgetHost) vm.widgetHost = null
+        FrameMonitor.detach(frameMonitor)
+        frameMonitor = null
         super.onDestroy()
     }
 }

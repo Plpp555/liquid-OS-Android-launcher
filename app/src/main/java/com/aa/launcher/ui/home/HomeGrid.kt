@@ -59,6 +59,9 @@ import com.aa.launcher.ui.common.onGlass
 import com.aa.launcher.ui.glass.liquidGlass
 import com.aa.launcher.ui.theme.LocalIsDark
 import com.aa.launcher.ui.theme.LocalLauncherSettings
+import com.aa.launcher.ui.tuning.LiquidTuning
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import kotlin.math.abs
 
 @Composable
@@ -100,7 +103,11 @@ fun HomeGridPage(
                 val target = with(density) { IntOffset((cellW * pl.cell.x).roundToPx(), (cellH * pl.cell.y).roundToPx()) }
                 val animated by animateIntOffsetAsState(
                     target,
-                    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow * settings.animationSpeed),
+                    if (LiquidTuning.enabled) {
+                        LiquidTuning.motion.layout.scaled(settings.animationSpeed).spec(IntOffset(1, 1))
+                    } else {
+                        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow * settings.animationSpeed)
+                    },
                     label = "cell",
                 )
                 Box(Modifier.offset { animated }) {
@@ -156,7 +163,11 @@ fun Dock(
         preview.forEachIndexed { index, item ->
             key(item.id) {
                 val target = with(density) { IntOffset((slotW * index).roundToPx(), 0) }
-                val animated by animateIntOffsetAsState(target, spring(stiffness = Spring.StiffnessMediumLow), label = "dock")
+                val animated by animateIntOffsetAsState(
+                    target,
+                    if (LiquidTuning.enabled) LiquidTuning.motion.layout.spec(IntOffset(1, 1)) else spring(stiffness = Spring.StiffnessMediumLow),
+                    label = "dock",
+                )
                 Box(Modifier.offset { animated }) {
                     ItemCell(
                         item = item,
@@ -302,9 +313,20 @@ fun Modifier.homeVerticalSwipe(
             onGesture(type)
         }
         fireIfNeeded()
-        verticalDrag(drag.id) { change ->
+        // Dev-Dev 版: 指の履歴 (途中の点も含む) から速度を測る。WWDC18「タッチの履歴を使う」
+        val tracker = if (LiquidTuning.enabled) VelocityTracker().also {
+            it.addPointerInputChange(down)
+            it.addPointerInputChange(drag)
+        } else null
+        val released = verticalDrag(drag.id) { change ->
             total += change.positionChange().y
+            tracker?.addPointerInputChange(change)
             change.consume()
+            fireIfNeeded()
+        }
+        // 素早く払って指を離したときは、勢いで進む距離を足して判定する (WWDC18 の投影)。短い距離のはじきでも意図どおりに反応する
+        if (tracker != null && released && !fired) {
+            total += LiquidTuning.motion.project(tracker.calculateVelocity().y)
             fireIfNeeded()
         }
     }

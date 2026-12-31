@@ -44,6 +44,15 @@ jobs:
             api: 34
             profile: pixel_tablet
             flavor: island
+          # Dev-Dev 版 (描画と動きの改良): Android 14 (新しいシェーダ) と Android 6.0 (従来の描き方に戻る)
+          - scenario: smoke.sh
+            api: 34
+            profile: pixel_6
+            flavor: devdev
+          - scenario: smoke_legacy.sh
+            api: 23
+            profile: pixel_6
+            flavor: devdev
     steps:
       - uses: actions/checkout@v5
 
@@ -59,7 +68,11 @@ jobs:
       - name: Build debug APK
         run: |
           chmod +x gradlew
-          if [ "${{ matrix.flavor }}" = island ]; then ./gradlew --no-daemon assembleIslandDebug; else ./gradlew --no-daemon assembleStandardDebug; fi
+          case "${{ matrix.flavor }}" in
+            island) ./gradlew --no-daemon assembleIslandDebug ;;
+            devdev) ./gradlew --no-daemon assembleDevdevDebug ;;
+            *) ./gradlew --no-daemon assembleStandardDebug ;;
+          esac
 
       - name: Enable KVM
         run: |

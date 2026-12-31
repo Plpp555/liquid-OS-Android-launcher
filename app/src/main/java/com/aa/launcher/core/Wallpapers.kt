@@ -34,6 +34,7 @@ import androidx.exifinterface.media.ExifInterface
 import com.aa.launcher.R
 import com.aa.launcher.settings.WallpaperCrop
 import com.aa.launcher.settings.WallpaperSource
+import com.aa.launcher.ui.tuning.LiquidTuning
 import kotlin.math.abs
 import kotlin.math.min
 import kotlinx.coroutines.CoroutineScope
@@ -180,7 +181,27 @@ object BuiltinWallpapers {
  * - [heavy]: 画面の 1/4 解像度・強いぼかし。色合い寄りのとき、および文字を載せるパネルで使う
  * どちらも GPU 上の HARDWARE ビットマップ (Java ヒープを消費しない)。
  */
-data class Backdrop(val light: ImageBitmap, val heavy: ImageBitmap)
+/**
+ * ガラス素材用のぼかした壁紙。[luma] は Dev-Dev 版だけが作る、壁紙の明るさの粗い表 (見やすさの自動補正に使う)。
+ */
+data class Backdrop(val light: ImageBitmap, val heavy: ImageBitmap, val luma: LumaGrid? = null)
+
+/**
+ * 壁紙の相対輝度 (0〜1、線形の明るさ) を升目ごとに並べた表。[heavy] のぼかした壁紙と同じ範囲を覆う。
+ * 相対輝度は WCAG / Rec.709 の式 (sRGB を線形に戻して 0.2126R + 0.7152G + 0.0722B)。
+ */
+class LumaGrid(val columns: Int, val rows: Int, val values: FloatArray) {
+    companion object {
+        fun from(bmp: Bitmap, columns: Int): LumaGrid {
+            val cols = columns.coerceAtLeast(2)
+            val rows = (cols * bmp.height / bmp.width.toFloat()).toInt().coerceAtLeast(2)
+            val tiny = bmp.scale(cols, rows)
+            val px = IntArray(cols * rows)
+            tiny.getPixels(px, 0, cols, 0, 0, cols, rows)
+            return LumaGrid(cols, rows, FloatArray(px.size) { ColorUtils.calculateLuminance(px[it] or 0xFF000000.toInt()).toFloat() })
+        }
+    }
+}
 
 data class WallpaperState(
     /** ランチャー自身が描く壁紙。null の場合はシステム壁紙をウィンドウ越しに表示する。 */
@@ -312,7 +333,11 @@ class WallpaperRepository(private val context: Context, private val scope: Corou
         val avg = average(heavySource)
         return WallpaperState(
             image = if (showImage) bmp.toGpu().asImageBitmap() else null,
-            backdrop = Backdrop(light.toGpu().asImageBitmap(), heavy.toGpu().asImageBitmap()),
+            backdrop = Backdrop(
+                light.toGpu().asImageBitmap(),
+                heavy.toGpu().asImageBitmap(),
+                luma = if (LiquidTuning.enabled) LumaGrid.from(heavy, LiquidTuning.legibility.gridColumns) else null,
+            ),
             averageColor = avg,
             isDark = ColorUtils.calculateLuminance(avg) < 0.55,
         )

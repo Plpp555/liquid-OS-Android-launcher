@@ -16,9 +16,11 @@
      操作中は端末の最高リフレッシュレート、クリアアイコン消失の修正、CPU/GPU/メモリ/電池の最適化。
      **品質・アニメーション・操作感・既存機能を犠牲にする軽量化は禁止。**
 - **アプリ名**: Liquid Launcher (設定アプリ側の表示名: Launcher Settings / ランチャー設定)
-- **パッケージ**: `com.aa.launcher` (debug ビルドは `com.aa.launcher.debug`)。Dynamic Island 版は `com.aa.launcher.island` (debug は `com.aa.launcher.island.debug`)
-- **2 つの版 (product flavor `edition`)**: `standard` (標準版、既定) と `island` (Dynamic Island 版、6.12)。1 つのコードから作り、違いは `BuildConfig.DYNAMIC_ISLAND` と
-  `app/src/island/res` (アプリ名 Liquid Launcher Island) だけ。タスク名は `assembleStandardDebug` / `assembleIslandDebug` など、APK は `app/build/outputs/apk/<版>/<debug|release>/`
+- **パッケージ**: `com.aa.launcher` (debug ビルドは `com.aa.launcher.debug`)。Dynamic Island 版は `com.aa.launcher.island` (debug は `com.aa.launcher.island.debug`)。
+  Dev-Dev 版は `com.aa.launcher.devdev` (debug は `com.aa.launcher.devdev.debug`)
+- **3 つの版 (product flavor `edition`)**: `standard` (標準版、既定)、`island` (Dynamic Island 版、6.12)、`devdev` (Dev-Dev 版、6.13。描画と動きの改良を試す開発用の版。
+  公開版には含めない)。1 つのコードから作り、違いは `BuildConfig.DYNAMIC_ISLAND` / `BuildConfig.DEV_DEV` と `app/src/<版>/res` (アプリ名) だけ。
+  タスク名は `assembleStandardDebug` / `assembleIslandDebug` / `assembleDevdevDebug` など、APK は `app/build/outputs/apk/<版>/<debug|release>/`
 - **リポジトリ**: `Plpp555/liquid-OS-Android-launcher` (公開、MIT License。2026-10-29 に `Plpp555/-aa` から名前を変更、古い URL は GitHub が転送する)。`main` が公開版。作業は `main` から作ったブランチで行い、Pull Request で `main` に入れる (PR #1 で初版を main にマージ)
 - **言語**: UI は英語 (既定) と日本語。コードのコメントは日本語。ユーザーとのやり取りも日本語。
 
@@ -51,9 +53,9 @@
 | ワークフロー | トリガー | 内容 |
 | --- | --- | --- |
 | `.github/workflows/android.yml` (Android CI) | すべての push / PR / 手動 | 両方の版の `assembleRelease` と `lintStandardDebug lintIslandDebug` (NewApi のみ) で確認するだけ (APK は置かない) |
-| `.github/workflows/android-debug.yml` (Android CI (debug)) | すべての push / PR / 手動 | テスト版 `assembleDebug` を Artifact にアップロード: 標準版 `liquid-launcher-test-build` (com.aa.launcher.debug)、Dynamic Island 版 `liquid-launcher-island-test-build` (com.aa.launcher.island.debug)。開発用の鍵 |
+| `.github/workflows/android-debug.yml` (Android CI (debug)) | すべての push / PR / 手動 | テスト版 `assembleDebug` を Artifact にアップロード: 標準版 `liquid-launcher-test-build` (com.aa.launcher.debug)、Dynamic Island 版 `liquid-launcher-island-test-build` (com.aa.launcher.island.debug)、Dev-Dev 版 `liquid-launcher-devdev-test-build` (com.aa.launcher.devdev.debug)。開発用の鍵 |
 | `.github/workflows/release.yml` (Release) | `v*.*.*` のタグの push、または手動実行 (バージョンを指定。タグは自動で作る) | 非公開の鍵で署名した release APK を 2 つ (`LiquidLauncher-<版>.apk` = 標準版、`LiquidLauncherIsland-<版>.apk` = Dynamic Island 版。v1.1.0〜) を `LiquidLauncher-<版>.apk` として GitHub Releases に公開 (本文は CHANGELOG.md の該当節 + SHA-256 + 署名証明書)。Secrets がない・開発用の鍵で署名されていたら失敗する |
-| `.github/workflows/emulator-smoke.yml` (Emulator smoke test) | PR / 手動 | API 34 エミュレータ (pixel_6, 1080x2400) で `smoke.sh` と `smoke2.sh`、API 23 (Android 6.0) で `smoke_legacy.sh`、タブレット/折りたたみで `smoke_wide.sh`、Island 版 (`flavor: island`) で `smoke_island.sh` (pixel_6 API 34・API 23・pixel_tablet) を別ジョブで実行 |
+| `.github/workflows/emulator-smoke.yml` (Emulator smoke test) | PR / 手動 | API 34 エミュレータ (pixel_6, 1080x2400) で `smoke.sh` と `smoke2.sh`、API 23 (Android 6.0) で `smoke_legacy.sh`、タブレット/折りたたみで `smoke_wide.sh`、Island 版 (`flavor: island`) で `smoke_island.sh` (pixel_6 API 34・API 23・pixel_tablet)、Dev-Dev 版 (`flavor: devdev`) で `smoke.sh` (API 34) と `smoke_legacy.sh` (API 23) を別ジョブで実行 |
 
 - 実行状況は `curl -s https://api.github.com/repos/Plpp555/liquid-OS-Android-launcher/actions/runs?branch=<ブランチ>` で取得できる (公開リポジトリなので認証不要)。
 - 待機は `until ...; do sleep 30; done` を `run_in_background` で実行するのが良い (フォアグラウンドの sleep は不可)。
@@ -164,8 +166,10 @@ app/src/main/java/com/aa/launcher/
     ├── spotlight/Spotlight.kt 検索 (App・設定・連絡先・計算機・Web・Play ストア)
     ├── controlcenter/ControlCenter.kt コントロールセンター
     ├── island/DynamicIsland.kt Dynamic Island (Island 版のみ。6.12)
+    ├── tuning/               Dev-Dev 版の改良 (6.13): LiquidTuning.kt (値の一覧と出どころ)、FluidTransitions.kt (出入りの動き)、FrameMonitor.kt (フレーム時間の計測)
     └── onboarding/Onboarding.kt 初回案内
 app/src/island/res/ Island 版のアプリ名 (values, values-ja)
+app/src/devdev/res/ Dev-Dev 版のアプリ名 (LiqLass Dev-Dev)
 app/src/debug/     debug ビルドだけの追加: 写真編集画面の外部起動、擬似の再生中メディア (debugtools/DebugMediaReceiver.kt、スモークテスト用)
 app/src/main/res/  strings (values, values-ja)、themes、アダプティブアイコン (ic_launcher, ic_settings)、accessibility_service.xml
 tools/             check_strings.py (文字列整合性)、extract_smoke_log.py (スモークテストのログ展開)
@@ -443,6 +447,25 @@ docs/screenshots.jpg  README 用スクリーンショット
 - ホーム画面 (このアプリ) の中だけの表示。他のアプリの上に出すには「他のアプリの上に重ねて表示」の権限と常駐が必要になるので行っていない。
 - debug ビルドはログ `LiquidIsland` に位置 (`placed hole=... rect=...`)・表示の切り替え (`mode=...`)・無効 (`disabled ...`) を出す (スモークテストが使う)。
 
+### 6.13 Dev-Dev 版 (ui/tuning/、`BuildConfig.DEV_DEV`)
+ユーザーの指示 (2026-12-31): Apple の公開資料 (WWDC18 803 Designing Fluid Interfaces、WWDC23 10158 Animate with springs、WWDC25 219 Meet Liquid Glass) と
+物理・知覚に基づいて描画と動きを改良し、既存とは別の版として作る。標準版・Island 版は何も変わらない (すべて `LiquidTuning.enabled` で分岐し、
+分岐しない側は今までと同じ値・同じ呼び出し)。値は `LiquidTuning.kt` の data class にまとめ、各値に出どころ ([公式] / [公式・未確認] / [物理] / [規格] /
+[推定] / [既存]) を書いている。画面から値を変える仕組みは置かない (ユーザーの指示)。
+
+| 分野 | 内容 | 主な出どころ |
+|---|---|---|
+| 光学 (`GlassRefraction.SOURCE_OPTICS`) | 縁の断面 h(u) = (1 − (1 − u)^p)^(1/p) の傾きから面の向きを出し、視線をスネルの法則 (`refract`) で曲げてガラスの底まで進んだ位置を読む。赤・緑・青で屈折率を変える (アッベ数 58、見せ方の倍率 20)。縁の光はフレネル反射 (Schlick、F0 = 0.04)。ハイライトは光と面の向き (Blinn-Phong)。光の向きはガラスの画面上の位置で変わり、動かすとハイライトが移る | 物理 / WWDC25 (性質) / 推定 |
+| 材質 (Glass.kt `setupRefraction`) | 短い辺 44dp〜320dp で大きさの係数 s (0〜1) を出し、縁の帯の幅 14→22dp、曲がる量 ×0.9→×1.3、後ろの画面のぼかし ×0.85→×1.25 | WWDC25 (性質) / 推定 |
+| 見やすさ (Glass.kt `legibleFillColor`) | 壁紙の相対輝度の表 (`LumaGrid`、横 24 升) から、ガラスの後ろの平均とばらつきを出し、文字とのコントラスト比 (文字のパネル 4.5:1、それ以外 3:1) を下回るときだけフィルの不透明度を上げる (上限 0.85、下げはしない)。暗いガラスは白い文字、明るいガラスは黒い文字とみなし、重ね合わせは sRGB で計算 | WCAG 2.x / 推定 |
+| 動き (`FluidSpring`、`FluidTransitions.kt`) | ばねを長さと弾みで指定し、硬さ (2π/長さ)²・減衰比 1 − 弾み に変換。オーバーレイの出入り (メニュー・フォルダ・シート・コントロールセンター・検索など) は入りが ui (0.4 秒・弾み 0.15)、出と透明度は弾み 0。アイコンの並べ替え・ドック・フォルダのセルは layout (0.4 秒・弾み 0)、ページ送りの吸着は pagerSnap (0.4 秒・弾み 0、指の速度を引き継ぐ)。視差効果を減らすでは弾み 0 | WWDC23 / WWDC25 |
+| 速度と位置の連続性 | ホームの上下スワイプとコントロールセンターを閉じる操作で、指の履歴 (途中の点を含む) から速度を測り、離したあと進む距離 (WWDC18 の投影、減速率 0.99) を足して判定する | WWDC18 |
+| フレーム (`FrameMonitor.kt`、Android 7.0+) | FrameMetrics で遅れ (所要時間 − 期限) を数え、描画している間の 5 秒ごとにヒッチの割合 (ms/秒) をログ (タグ `LiqLassFrame`) に出す。屈折の効果の値は 0.5px 単位に丸め、わずかな違いで作り直さない | 公式・未確認 (5 / 10 ms/秒の目安) |
+
+Apple の資料のうち HIG (Motion・Materials)、「Understanding user interface responsiveness」、Model I/O のページは本文を取得できなかった
+(JavaScript で表示するため)。そこから取る予定だった値は [公式・未確認] としている。WWDC23 の減衰の式は、文字起こしの式の表記が崩れていたので、
+「弾み 0 で臨界減衰、1 で減衰なし」という説明に合う形 (ζ = 1 − 弾み、c = 4πζ / 長さ) で確かめ直した。
+
 ### 6.11 権限・サービス
 - 権限: INTERNET (設定の「バージョン」「アップデート」で GitHub Releases の最新版を確認するときだけ使う。個人の情報は送らない), REQUEST_DELETE_PACKAGES, SET_WALLPAPER, EXPAND_STATUS_BAR, VIBRATE, USE_BIOMETRIC, READ_CONTACTS (実行時), ACCESS_NOTIFICATION_POLICY,
   SET_ALARM, WRITE_SETTINGS (特別アクセス), READ_EXTERNAL_STORAGE (≤API 32, システム壁紙の読み取り用)。
@@ -485,6 +508,10 @@ docs/screenshots.jpg  README 用スクリーンショット
 
 ## 9. 既知の不具合・注意点
 
+- Dev-Dev 版 (6.13) は実機では未確認 (エミュレータのみ)。特に、新しいシェーダの見え方 (縁の細い屈折・ハイライト・分散の強さ)、見やすさの補正で
+  ガラスが濃くなりすぎないか (クリア寄りの設定でも明るい壁紙の上では不透明度が上がる)、スワイプの投影で短いはじきが反応しすぎないか、
+  光の向きが位置で変わるためスクロール中に効果を作り直す回数 (丸めているが、ガラスが多いページでの負荷) は未確認。
+- Dev-Dev 版の見やすさの補正は壁紙の明るさだけを見る (メニューなどの後ろにあるアイコンや文字の明るさは見ない)。文字の色はガラスの明暗から推定している。
 - Liquid Glass のスイッチとスライダー・バージョン・アップデートの画面は実機では未確認 (エミュレータのみ)。特に、レンズの見え方と動き (スイッチのはじき、
   スライダーの伸び)、レンズの負荷 (動いている間は毎フレーム RenderEffect を作り直す)、Android 6.0 の端末で api.github.com に接続できるか
   (古い端末の証明書) は未確認。接続できないときは「確認できませんでした」と Releases のページへの案内になる。
@@ -551,7 +578,8 @@ docs/screenshots.jpg  README 用スクリーンショット
 | fd61c58 | **屈折の試作を作り直し**: 実機 (REDMAGIC) で BitmapShader 方式がガラスを黒くし、壁紙が描かれず残像が出たため、層 + RenderEffect 方式 (Kyant 版と同じ) に変更。メニュー・シート等は後ろのアイコンや文字も曲げて写す (`glassSource` / `LocalGlassSource`)。曲げる向きを内向きに修正。設定に「屈折 (試作)」スイッチ。スモークテストのメニュー・コントロールセンターのスクリーンショットを 720px に |
 | d624b55 | **表示から他社の名前を除く・Liquid Glass ボタン・バージョンとアップデートの画面** (ユーザーの指示): 「Siri からの提案」→「App の提案」など、iOS・Siri・Apple を含む表示文字を言い換え (情報画面の注記は「オープンソースのプロジェクト」と著作権表示・MIT License に)。設定画面のボタン・戻るボタン・確認ダイアログをbilalgursen/liquid-glass の GlassButton の動きの Liquid Glass ボタンに (`GlassButton.kt`、屈折とは別のスイッチ)。ルートに「バージョン」、その中に「アップデート」(GitHub Releases の最新の公開版と比べ、「アップデート可能」ならボタンで Releases のページを開く、それ以外は「最新です」)。名前は「LiqLass Launcher」。INTERNET 権限を追加し、README のプライバシーの記述を更新 |
 | e3a76d0〜49203aa | **設定のスイッチとスライダーを Liquid Glass に・ボタンは元に戻す・バージョンの見出しを作り直す** (ユーザーの指示。前回の「ボタン」は指示の取り違え): bilalgursen/liquid-glass の Switch と RangeSlider を `GlassControls.kt` に移植 (ばね・pressedLens・レンズのシェーダを AGSL に。Android 13 以降は層 + RenderEffect で曲げ、それより前は形だけ)。設定の SwitchRow・SliderRow・プライバシーのスイッチで使い、外観の「Liquid Glass のスイッチとスライダー」(`glassControls`) で従来のものに戻せる。`GlassButton.kt` を削除し、設定のボタン・戻るボタン・確認ダイアログ・アップデートのボタンを d624b55 より前の見た目に戻した。バージョンの見出しは黒地に光るガラスの玉が重なる絵に作り直し、名前は「LiqLass」を太く大きく、「Launcher」を少し小さく。スモークテストで見つけた、スライダーのトラックが層の幅で描かれて右のラベルの下まで伸びる不具合を直し、見出しの絵は一度だけ CPU でビットマップに描くようにした (GPU で描くとエミュレータで光に点の列が出た) |
-| (次のコミット) | **バージョンの見出しをユーザーの画像に** (ユーザーの指示): 描いていた光る玉の絵とガラスの板をやめ、ユーザーが用意した画像 (`liqlass_hero.png`) を敷いて、名前と版はその上に枠なしの文字で描く (右上に右寄せ、薄い影だけ)。「LiqLass」は太字のまま、版はアプリの版から毎回作る |
+| c38c3aa | **バージョンの見出しをユーザーの画像に** (ユーザーの指示): 描いていた光る玉の絵とガラスの板をやめ、ユーザーが用意した画像 (`liqlass_hero.png`) を敷いて、名前と版はその上に枠なしの文字で描く (右上に右寄せ、薄い影だけ)。「LiqLass」は太字のまま、版はアプリの版から毎回作る |
+| (次のコミット) | **Dev-Dev 版** (ユーザーの指示): 3 つ目の product flavor `devdev` (com.aa.launcher.devdev、アプリ名 LiqLass Dev-Dev、公開版には含めない)。Apple の公開資料・物理・知覚に基づく改良を `BuildConfig.DEV_DEV` の分岐で入れた (6.13): 光学のシェーダ (スネル・フレネル・アッベ数・ハイライト)、大きさに応じた材質、壁紙の明るさによる見やすさの補正、長さと弾みで指定するばね (出入り・並べ替え・ページ送り)、スワイプの速度と投影、フレーム時間の計測。値は `LiquidTuning.kt` に出どころ付きでまとめた。CI: Dev-Dev 版のテスト版 Artifact `liquid-launcher-devdev-test-build`、lint、スモークテスト (API 34 / 23) |
 | 3e36877, 9d30289 | **Liquid Glass の縁の屈折を試作** (AGSL, Android 13+、標準版の debug のみ): Kyant0/AndroidLiquidGlass の SDF と縁のカーブ、bilalgursen/liquid-glass の 3 回読みの色分散を、このランチャーの事前ぼかし背景・フィル・リムと組み合わせた (6.5)。THIRD_PARTY_NOTICES.md 追加 |
 | v1.1.0 | **Dynamic Island 版を含む公開版** (2026-10-29、ユーザーの実機確認後に Release ワークフローの手動実行)。https://github.com/Plpp555/liquid-OS-Android-launcher/releases/tag/v1.1.0 、`LiquidLauncher-1.1.0.apk` (SHA-256 `3d97e222…6e20`)、`LiquidLauncherIsland-1.1.0.apk` (`735b5aba…b0b8`)、どちらも非公開の鍵 (`f5ca2ccb…c6fe`) |
 | 4a76103 (PR #5) | Release ワークフローで Dynamic Island 版も公開 (`LiquidLauncherIsland-<版>.apk`)、CHANGELOG に 1.1.0、README |
@@ -616,6 +644,10 @@ docs/screenshots.jpg  README 用スクリーンショット
 - 実機での確認 (カメラ穴の位置・ぽよん・ポップアップ・電池)。ユーザーの確認後に公開版を出す。
 - 公開版: v1.1.0 から Release ワークフローが `LiquidLauncherIsland-<版>.apk` を標準版と同じタグで公開する (ユーザーの実機確認後)。
   パッケージ名は `com.aa.launcher.island` (標準版と並べて入れられる。配置や設定は別なので、移るときはバックアップ/復元を使う)。
+
+**Dev-Dev 版** (6.13): ユーザーの実機確認 → 値の調整 (`LiquidTuning.kt`) → 良いものを標準版・Island 版へ展開するかをユーザーが判断する。
+残り: 取得できなかった Apple の資料 (HIG Motion / Materials、Responsiveness、Model I/O) の値の確認、知覚に沿った透明度の変化 (L* に沿ったフェード)、
+小さいガラスの明暗の切り替え (WWDC25。中の文字や記号の色も一緒に変える仕組みが要る)、背景が文字のときに影を濃くする (WWDC25)。
 
 優先度高:
 - 実機での検証 (リフレッシュレート切替、通知バッジ、メディア、AppWidget、生体認証)。

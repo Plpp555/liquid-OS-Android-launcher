@@ -53,13 +53,14 @@ android {
         }
     }
 
-    // 標準版と Dynamic Island 版を 1 つのコードから作る (島の有無は BuildConfig.DYNAMIC_ISLAND で切り替える)
+    // 標準版・Dynamic Island 版・Dev-Dev 版を 1 つのコードから作る (島の有無は BuildConfig.DYNAMIC_ISLAND、改良は BuildConfig.DEV_DEV)
     flavorDimensions += "edition"
     productFlavors {
         create("standard") {
             dimension = "edition"
             isDefault = true
             buildConfigField("boolean", "DYNAMIC_ISLAND", "false")
+            buildConfigField("boolean", "DEV_DEV", "false")
         }
         // 標準版と並べてインストールできるよう、パッケージ名を分ける (com.aa.launcher.island)
         create("island") {
@@ -67,6 +68,16 @@ android {
             applicationIdSuffix = ".island"
             versionNameSuffix = "-island"
             buildConfigField("boolean", "DYNAMIC_ISLAND", "true")
+            buildConfigField("boolean", "DEV_DEV", "false")
+        }
+        // Dev-Dev 版: 標準版 (島なし) に、描画と動きの改良 (ui/tuning/LiquidTuning.kt) を入れた開発用の版。
+        // 標準版・Island 版は今までどおりで、改良は BuildConfig.DEV_DEV で分岐する。公開版 (Release) には含めない
+        create("devdev") {
+            dimension = "edition"
+            applicationIdSuffix = ".devdev"
+            versionNameSuffix = "-devdev"
+            buildConfigField("boolean", "DYNAMIC_ISLAND", "false")
+            buildConfigField("boolean", "DEV_DEV", "true")
         }
     }
 

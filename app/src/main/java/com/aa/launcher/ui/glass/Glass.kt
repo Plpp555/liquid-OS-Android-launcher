@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.positionInRoot
@@ -52,11 +53,14 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.aa.launcher.core.Backdrop
+import com.aa.launcher.ui.tuning.LiquidTuning
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** Liquid Glass の表示パラメータ。iOS 27 の「クリア ↔ 色合い」スライダーを opacity で表す。 */
 data class GlassParams(
@@ -264,6 +268,13 @@ private class LiquidGlassNode(
     private var edgeClear = 0f
     private var edgeLight = 0f
     private var blurRadius = 0f
+    private var scatter = 1f
+
+    // 見やすさの自動補正 (Dev-Dev 版)。位置・大きさ・フィルが変わったときだけ計算し直す
+    private var legibleKeyOrigin = Offset.Unspecified
+    private var legibleKeySize = Size.Unspecified
+    private var legibleKeyFill = Color.Unspecified
+    private var legibleFill = Color.Transparent
 
     fun update(
         shape: Shape,
@@ -377,14 +388,24 @@ private class LiquidGlassNode(
         val halfMin = min(size.width, size.height) / 2f
         for (i in 0..3) radii[i] = radii[i].coerceIn(0f, halfMin)
         val panel = strength >= TEXT_PANEL_STRENGTH
-        bendHeight = min(halfMin, 16.dp.toPx())
-        bendAmount = bendHeight * (if (panel) 1.1f else 1.6f)
+        if (LiquidTuning.enabled) {
+            // 大きさに応じた材質 (Dev-Dev 版): 大きいガラスほど縁の帯が広く、強く曲げ、柔らかく散らす (WWDC25 の性質。量は推定)
+            val m = LiquidTuning.material
+            val s = m.sizeFactor(min(size.width, size.height) / density)
+            bendHeight = min(halfMin, lerp(m.bendWidthSmallDp, m.bendWidthLargeDp, s).dp.toPx())
+            bendAmount = bendHeight * (if (panel) 1.1f else 1.6f) * lerp(m.lensingSmall, m.lensingLarge, s)
+            scatter = lerp(m.scatterSmall, m.scatterLarge, s)
+        } else {
+            bendHeight = min(halfMin, 16.dp.toPx())
+            bendAmount = bendHeight * (if (panel) 1.1f else 1.6f)
+            scatter = 1f
+        }
         split = if (params.increaseContrast) 0f else 0.18f
         // 文字を載せるパネルは縁の近くにも文字が来るので、ぼかしを弱めすぎない
         edgeClear = if (panel) 0.3f else 0.55f
         edgeLight = (if (params.dark) 0.08f else 0.12f) * (0.7f + 0.6f * clearness)
         // 後ろの画面を写すときのぼかし (壁紙の弱ぼかし ≒ 4dp、強ぼかし ≒ 36dp に相当)
-        blurRadius = lerp(4.dp.toPx(), 36.dp.toPx(), heavyMix)
+        blurRadius = lerp(4.dp.toPx(), 36.dp.toPx(), heavyMix) * scatter
     }
 
     /**
@@ -418,24 +439,113 @@ private class LiquidGlassNode(
     private fun obtainLayer(): GraphicsLayer =
         glassLayer ?: requireGraphicsContext().createGraphicsLayer().also { glassLayer = it }
 
-    private fun effectKey(originX: Float, originY: Float, heavyOffset: Float, mix: Float, clear: Float, blur: Float) = EffectKey(
-        originX = originX,
-        originY = originY,
-        width = cacheSize.width,
-        height = cacheSize.height,
-        r0 = radii[0],
-        r1 = radii[1],
-        r2 = radii[2],
-        r3 = radii[3],
-        bendHeight = bendHeight,
-        bendAmount = bendAmount,
-        split = split,
-        heavyOffset = heavyOffset,
-        heavyMix = mix,
-        edgeClear = clear,
-        edgeLight = edgeLight,
-        blurRadius = blur,
-    )
+    private fun effectKey(originX: Float, originY: Float, heavyOffset: Float, mix: Float, clear: Float, blur: Float): EffectKey {
+        val key = EffectKey(
+            originX = originX,
+            originY = originY,
+            width = cacheSize.width,
+            height = cacheSize.height,
+            r0 = radii[0],
+            r1 = radii[1],
+            r2 = radii[2],
+            r3 = radii[3],
+            bendHeight = bendHeight,
+            bendAmount = bendAmount,
+            split = split,
+            heavyOffset = heavyOffset,
+            heavyMix = mix,
+            edgeClear = clear,
+            edgeLight = edgeLight,
+            blurRadius = blur,
+        )
+        if (!LiquidTuning.enabled) return key
+        // Dev-Dev 版: 光の向き (ガラスが画面のどこにあるかで変わる) を足し、わずかな違いで効果を作り直さないよう値を丸める
+        val o = LiquidTuning.optics
+        val cx = if (screen.width > 1) (origin.x + cacheSize.width / 2f) / screen.width - 0.5f else 0f
+        val cy = if (screen.height > 1) (origin.y + cacheSize.height / 2f) / screen.height - 0.5f else 0f
+        val lx = o.lightX - o.lightTravel * cx
+        val ly = o.lightY - o.lightTravel * cy
+        val len = sqrt(lx * lx + ly * ly + o.lightZ * o.lightZ).coerceAtLeast(1e-3f)
+        val q = LiquidTuning.frame.effectQuantizePx
+        fun px(v: Float) = (v / q).roundToInt() * q
+        fun dir(v: Float) = (v * 32f).roundToInt() / 32f
+        return key.copy(
+            width = px(key.width),
+            height = px(key.height),
+            bendHeight = px(key.bendHeight),
+            bendAmount = px(key.bendAmount),
+            blurRadius = px(key.blurRadius),
+            lightX = dir(lx / len),
+            lightY = dir(ly / len),
+            lightZ = dir(o.lightZ / len),
+        )
+    }
+
+    /**
+     * 見やすさの自動補正 (Dev-Dev 版)。ガラスの後ろの壁紙の明るさ (平均とばらつき) から、載せる文字や記号とのコントラスト比が
+     * 下限 (文字のパネル 4.5:1、それ以外 3:1。WCAG 2.x) を下回らないように、フィルの不透明度だけを上げる (下げはしない)。
+     * 文字の色は、暗いガラスでは白、明るいガラスでは黒とみなす。重ね合わせは画面の色空間 (sRGB) で計算する。
+     */
+    private fun DrawScope.legibleFillColor(): Color {
+        val bd = backdrop ?: return fill
+        val grid = bd.luma ?: return fill
+        if (params.reduceTransparency) return fill
+        if (legibleKeyOrigin == origin && legibleKeySize == size && legibleKeyFill == fill) return legibleFill
+        legibleKeyOrigin = origin
+        legibleKeySize = size
+        legibleKeyFill = fill
+
+        // 要素の範囲を、壁紙 (heavy と同じ範囲の明るさの表) の升目に直す
+        val (dst, dstSize) = coverPlacement(bd.heavy)
+        val sx = grid.columns / dstSize.width.toFloat().coerceAtLeast(1f)
+        val sy = grid.rows / dstSize.height.toFloat().coerceAtLeast(1f)
+        val c0 = floor(-dst.x * sx).toInt().coerceIn(0, grid.columns - 1)
+        val c1 = ceil((size.width - dst.x) * sx).toInt().coerceIn(c0 + 1, grid.columns)
+        val r0 = floor(-dst.y * sy).toInt().coerceIn(0, grid.rows - 1)
+        val r1 = ceil((size.height - dst.y) * sy).toInt().coerceIn(r0 + 1, grid.rows)
+        var sum = 0f
+        var sumSq = 0f
+        var n = 0
+        for (r in r0 until r1) {
+            for (c in c0 until c1) {
+                val v = grid.values[r * grid.columns + c]
+                sum += v
+                sumSq += v * v
+                n++
+            }
+        }
+        if (n == 0) {
+            legibleFill = fill
+            return fill
+        }
+        val mean = sum / n
+        val sd = sqrt((sumSq / n - mean * mean).coerceAtLeast(0f))
+        val t = LiquidTuning.legibility
+        val target = if (strength >= TEXT_PANEL_STRENGTH) t.minContrastText else t.minContrastGlyph
+        val gf = srgbEncode(fill.copy(alpha = 1f).luminance())
+        val need = if (params.dark) {
+            // 白い文字: 背景の輝度 L ≤ 1.05 / 比 − 0.05 にする。明るい側 (平均 + k × 標準偏差) で判定
+            val g = srgbEncode((mean + t.varianceWeight * sd).coerceIn(0f, 1f))
+            val gMax = srgbEncode((1.05f / target - 0.05f).coerceIn(0f, 1f))
+            when {
+                g <= gMax -> 0f
+                gf >= gMax -> 0f
+                else -> (g - gMax) / (g - gf)
+            }
+        } else {
+            // 黒い文字: 背景の輝度 L ≥ 0.05 × 比 − 0.05 にする。暗い側 (平均 − k × 標準偏差) で判定
+            val g = srgbEncode((mean - t.varianceWeight * sd).coerceIn(0f, 1f))
+            val gMin = srgbEncode((0.05f * target - 0.05f).coerceIn(0f, 1f))
+            when {
+                g >= gMin -> 0f
+                gf <= gMin -> 0f
+                else -> (gMin - g) / (gf - g)
+            }
+        }
+        val alpha = max(fill.alpha, min(need, t.maxFillAlpha))
+        legibleFill = if (alpha > fill.alpha) fill.copy(alpha = alpha) else fill
+        return legibleFill
+    }
 
     /**
      * 壁紙だけが後ろにあるガラス (ホーム画面の中)。弱ぼかしを層の左、強ぼかしを右に並べて描き、
@@ -505,7 +615,7 @@ private class LiquidGlassNode(
                 if (heavyMix < 0.999f) drawCover(bd.light)
                 if (heavyMix > 0.001f) drawCover(bd.heavy, alpha = heavyMix)
             }
-            drawRect(fill)
+            drawRect(if (LiquidTuning.enabled) legibleFillColor() else fill)
             sheen?.let { drawRect(it) }
             innerGlow?.let { drawPath(path, it, style = Stroke(width = innerGlowWidth)) }
         }
@@ -524,6 +634,10 @@ fun GlassBox(
 ) {
     Box(modifier.liquidGlass(shape, tint, strength), content = content)
 }
+
+/** 線形の明るさ (0〜1) を画面の色の値 (sRGB) に直す。 */
+private fun srgbEncode(linear: Float): Float =
+    if (linear <= 0.0031308f) linear * 12.92f else 1.055f * linear.pow(1f / 2.4f) - 0.055f
 
 /** Android 12 以降でのみ有効なコンテンツぼかし。 */
 fun Modifier.blurCompat(radius: Dp): Modifier =

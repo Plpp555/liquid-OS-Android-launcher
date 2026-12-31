@@ -393,6 +393,7 @@
     <string name="version_edition">Edition</string>
     <string name="version_edition_standard">Standard</string>
     <string name="version_edition_island">Island</string>
+    <string name="version_edition_devdev">Dev-Dev</string>
     <string name="version_build">Build</string>
     <string name="version_build_release">Release</string>
     <string name="version_build_test">Test build</string>

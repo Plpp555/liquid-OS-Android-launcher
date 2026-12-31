@@ -4,10 +4,6 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -74,6 +70,10 @@ import com.aa.launcher.settings.ClearVariant
 import com.aa.launcher.settings.IconStyle
 import com.aa.launcher.ui.glass.liquidGlass
 import com.aa.launcher.ui.theme.LocalIsDark
+import com.aa.launcher.ui.tuning.fluidFadeIn
+import com.aa.launcher.ui.tuning.fluidFadeOut
+import com.aa.launcher.ui.tuning.fluidSlideInVertically
+import com.aa.launcher.ui.tuning.fluidSlideOutVertically
 import com.aa.launcher.ui.theme.LocalLauncherSettings
 
 /** 壁紙の平均色 (Tinted アイコンの自動色などに使う)。 */
@@ -278,7 +278,7 @@ fun ActionSheet(
     actions: List<Triple<String, Boolean, () -> Unit>>,
     onDismiss: () -> Unit,
 ) {
-    AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut()) {
+    AnimatedVisibility(visible = visible, enter = fluidFadeIn(), exit = fluidFadeOut()) {
         Box(
             Modifier
                 .fillMaxSize()
@@ -288,8 +288,8 @@ fun ActionSheet(
     }
     AnimatedVisibility(
         visible = visible,
-        enter = slideInVertically { it } + fadeIn(),
-        exit = slideOutVertically { it } + fadeOut(),
+        enter = fluidSlideInVertically { it } + fluidFadeIn(),
+        exit = fluidSlideOutVertically { it } + fluidFadeOut(),
         modifier = Modifier.fillMaxSize(),
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {

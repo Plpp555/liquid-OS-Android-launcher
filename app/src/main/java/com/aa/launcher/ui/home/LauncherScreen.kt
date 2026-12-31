@@ -5,12 +5,6 @@ import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -113,6 +107,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.aa.launcher.ui.tuning.fluidFadeIn
+import com.aa.launcher.ui.tuning.fluidFadeOut
+import com.aa.launcher.ui.tuning.fluidScaleIn
+import com.aa.launcher.ui.tuning.fluidScaleOut
+import com.aa.launcher.ui.tuning.fluidSlideInVertically
+import com.aa.launcher.ui.tuning.fluidSlideOutVertically
+import androidx.compose.foundation.pager.PagerDefaults
+import com.aa.launcher.ui.tuning.LiquidTuning
 import androidx.compose.foundation.layout.windowInsetsPadding
 
 @Composable
@@ -397,6 +399,15 @@ private fun HomeContent(vm: LauncherViewModel, layout: HomeLayout, settings: Lau
                 ),
             beyondViewportPageCount = 1,
             userScrollEnabled = !vm.drag.active,
+            // Dev-Dev 版: 指を離したときの速度を引き継いで、長さと弾みで指定したばねで吸着する (WWDC23)
+            flingBehavior = if (LiquidTuning.enabled) {
+                PagerDefaults.flingBehavior(
+                    state = pagerState,
+                    snapAnimationSpec = LiquidTuning.motion.pagerSnap.scaled(settings.animationSpeed).spec(),
+                )
+            } else {
+                PagerDefaults.flingBehavior(state = pagerState)
+            },
             key = { index -> spreadsState.value.getOrNull(index)?.key ?: index },
         ) { index ->
             val spread = spreads.getOrNull(index) ?: return@HorizontalPager
@@ -467,8 +478,8 @@ private fun HomeContent(vm: LauncherViewModel, layout: HomeLayout, settings: Lau
         // 編集モードの上部バー
         AnimatedVisibility(
             visible = vm.editMode,
-            enter = fadeIn() + slideInVertically { -it },
-            exit = fadeOut() + slideOutVertically { -it },
+            enter = fluidFadeIn() + fluidSlideInVertically { -it },
+            exit = fluidFadeOut() + fluidSlideOutVertically { -it },
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
             EditModeBar(
@@ -601,8 +612,8 @@ private fun EditModeBar(onAddWidget: () -> Unit, onCustomize: () -> Unit, onEdit
         }
         AnimatedVisibility(
             visible = menu,
-            enter = fadeIn() + scaleIn(transformOrigin = TransformOrigin(0f, 0f)),
-            exit = fadeOut() + scaleOut(transformOrigin = TransformOrigin(0f, 0f)),
+            enter = fluidFadeIn() + fluidScaleIn(transformOrigin = TransformOrigin(0f, 0f)),
+            exit = fluidFadeOut() + fluidScaleOut(transformOrigin = TransformOrigin(0f, 0f)),
             modifier = Modifier.offset(y = 48.dp),
         ) {
             Column(

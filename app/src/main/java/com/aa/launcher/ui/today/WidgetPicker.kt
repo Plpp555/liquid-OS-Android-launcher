@@ -3,10 +3,6 @@ package com.aa.launcher.ui.today
 import android.appwidget.AppWidgetProviderInfo
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -71,6 +67,10 @@ import com.aa.launcher.ui.glass.liquidGlass
 import com.aa.launcher.ui.home.LauncherViewModel
 import com.aa.launcher.ui.home.MaxPanelWidth
 import kotlinx.coroutines.Dispatchers
+import com.aa.launcher.ui.tuning.fluidFadeIn
+import com.aa.launcher.ui.tuning.fluidFadeOut
+import com.aa.launcher.ui.tuning.fluidSlideInVertically
+import com.aa.launcher.ui.tuning.fluidSlideOutVertically
 import kotlinx.coroutines.withContext
 
 private class ProviderEntry(
@@ -85,7 +85,7 @@ private class ProviderEntry(
 @Composable
 fun WidgetPickerSheet(vm: LauncherViewModel) {
     val target = vm.widgetPicker
-    AnimatedVisibility(target != null, enter = fadeIn(), exit = fadeOut()) {
+    AnimatedVisibility(target != null, enter = fluidFadeIn(), exit = fluidFadeOut()) {
         Box(
             Modifier
                 .fillMaxSize()
@@ -95,8 +95,8 @@ fun WidgetPickerSheet(vm: LauncherViewModel) {
     }
     AnimatedVisibility(
         target != null,
-        enter = slideInVertically { it } + fadeIn(),
-        exit = slideOutVertically { it } + fadeOut(),
+        enter = fluidSlideInVertically { it } + fluidFadeIn(),
+        exit = fluidSlideOutVertically { it } + fluidFadeOut(),
         modifier = Modifier.fillMaxSize(),
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
@@ -305,7 +305,7 @@ private fun ProviderRow(entry: ProviderEntry, onAdd: () -> Unit) {
 @Composable
 fun NoteEditorDialog(vm: LauncherViewModel) {
     val item = vm.noteEditing
-    AnimatedVisibility(item != null, enter = fadeIn(), exit = fadeOut()) {
+    AnimatedVisibility(item != null, enter = fluidFadeIn(), exit = fluidFadeOut()) {
         if (item == null) return@AnimatedVisibility
         var text by remember(item.id) { mutableStateOf(item.config["text"].orEmpty()) }
         val focus = remember { FocusRequester() }

@@ -8,8 +8,6 @@ import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -81,6 +79,10 @@ import com.aa.launcher.ui.today.WidgetContent
 import com.aa.launcher.ui.theme.LocalLauncherSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.aa.launcher.ui.tuning.fluidFadeIn
+import com.aa.launcher.ui.tuning.fluidFadeOut
+import com.aa.launcher.ui.tuning.fluidScaleIn
+import com.aa.launcher.ui.tuning.fluidScaleOut
 import kotlin.math.roundToInt
 
 private data class MenuEntry(
@@ -143,8 +145,8 @@ private fun MenuContent(vm: LauncherViewModel, state: ContextMenuState) {
         content = {
             AnimatedVisibility(
                 visibleState = remember { MutableTransitionState(false).apply { targetState = true } },
-                enter = fadeIn() + scaleIn(initialScale = 0.6f, transformOrigin = TransformOrigin(0.5f, if (above.value) 1f else 0f)),
-                exit = fadeOut() + scaleOut(),
+                enter = fluidFadeIn() + fluidScaleIn(initialScale = 0.6f, transformOrigin = TransformOrigin(0.5f, if (above.value) 1f else 0f)),
+                exit = fluidFadeOut() + fluidScaleOut(),
             ) {
                 MenuPanel(entries)
             }

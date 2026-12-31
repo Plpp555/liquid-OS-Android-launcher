@@ -129,7 +129,13 @@ internal fun VersionContent(nav: SettingsNav) {
         ValueRow(stringResource(R.string.about_version), BuildConfig.VERSION_NAME)
         ValueRow(
             stringResource(R.string.version_edition),
-            stringResource(if (BuildConfig.DYNAMIC_ISLAND) R.string.version_edition_island else R.string.version_edition_standard),
+            stringResource(
+                when {
+                    BuildConfig.DYNAMIC_ISLAND -> R.string.version_edition_island
+                    BuildConfig.DEV_DEV -> R.string.version_edition_devdev
+                    else -> R.string.version_edition_standard
+                },
+            ),
         )
         ValueRow(
             stringResource(R.string.version_build),

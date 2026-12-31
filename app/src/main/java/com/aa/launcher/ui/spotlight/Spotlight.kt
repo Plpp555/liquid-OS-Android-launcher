@@ -15,10 +15,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -114,6 +110,10 @@ import com.aa.launcher.ui.theme.LocalLauncherSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.aa.launcher.ui.home.launcherStatusBars
+import com.aa.launcher.ui.tuning.fluidFadeIn
+import com.aa.launcher.ui.tuning.fluidFadeOut
+import com.aa.launcher.ui.tuning.fluidSlideInVertically
+import com.aa.launcher.ui.tuning.fluidSlideOutVertically
 import androidx.compose.foundation.layout.windowInsetsPadding
 
 /** 設定項目のショートカット (Spotlight の「設定」結果)。 */
@@ -171,8 +171,8 @@ private data class ContactResult(val id: Long, val lookupKey: String, val name: 
 fun SpotlightOverlay(vm: LauncherViewModel, visible: Boolean) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn() + slideInVertically { -it / 8 },
-        exit = fadeOut() + slideOutVertically { -it / 8 },
+        enter = fluidFadeIn() + fluidSlideInVertically { -it / 8 },
+        exit = fluidFadeOut() + fluidSlideOutVertically { -it / 8 },
     ) {
         SpotlightContent(vm)
     }

@@ -5,10 +5,6 @@ import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -68,6 +64,11 @@ import com.aa.launcher.ui.common.haptic
 import com.aa.launcher.ui.glass.LocalScreenSize
 import com.aa.launcher.ui.glass.liquidGlass
 import com.aa.launcher.ui.theme.LabelShadow
+import com.aa.launcher.ui.tuning.fluidFadeIn
+import com.aa.launcher.ui.tuning.fluidFadeOut
+import com.aa.launcher.ui.tuning.fluidScaleIn
+import com.aa.launcher.ui.tuning.fluidScaleOut
+import com.aa.launcher.ui.tuning.LiquidTuning
 import com.aa.launcher.ui.theme.LocalLauncherSettings
 
 private const val FOLDER_ROWS = 3
@@ -87,7 +88,7 @@ fun FolderOverlay(vm: LauncherViewModel) {
         TransformOrigin.Center
     }
 
-    AnimatedVisibility(visible = open != null, enter = fadeIn(), exit = fadeOut()) {
+    AnimatedVisibility(visible = open != null, enter = fluidFadeIn(), exit = fluidFadeOut()) {
         Box(
             Modifier
                 .fillMaxSize()
@@ -97,8 +98,8 @@ fun FolderOverlay(vm: LauncherViewModel) {
     }
     AnimatedVisibility(
         visible = open != null,
-        enter = fadeIn() + scaleIn(initialScale = 0.25f, transformOrigin = transformOrigin),
-        exit = fadeOut() + scaleOut(targetScale = 0.25f, transformOrigin = transformOrigin),
+        enter = fluidFadeIn() + fluidScaleIn(initialScale = 0.25f, transformOrigin = transformOrigin),
+        exit = fluidFadeOut() + fluidScaleOut(targetScale = 0.25f, transformOrigin = transformOrigin),
     ) {
         if (shown != null) FolderContent(vm, shown)
     }
@@ -201,7 +202,11 @@ private fun FolderContent(vm: LauncherViewModel, folder: OpenFolder) {
                                 val col = i % columns
                                 val row = i / columns
                                 val target = with(LocalDensity.current) { IntOffset((cellW * col).roundToPx(), (cellH * row).roundToPx()) }
-                                val animated by animateIntOffsetAsState(target, spring(), label = "folderCell")
+                                val animated by animateIntOffsetAsState(
+                                    target,
+                                    if (LiquidTuning.enabled) LiquidTuning.motion.layout.spec(IntOffset(1, 1)) else spring(),
+                                    label = "folderCell",
+                                )
                                 val item = remember(appId) { AppItem(id = "folder:$appId:${newId()}", app = appId) }
                                 Box(Modifier.offset { animated }) {
                                     ItemCell(

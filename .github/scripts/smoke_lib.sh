@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # スモークテスト用の共通関数。
-# FLAVOR=island で Dynamic Island 版 (com.aa.launcher.island.debug) を試す。既定は標準版
+# FLAVOR=island で Dynamic Island 版 (com.aa.launcher.island.debug)、FLAVOR=devdev で Dev-Dev 版を試す。既定は標準版
 FLAVOR=${FLAVOR:-standard}
-if [ "$FLAVOR" = island ]; then PKG=com.aa.launcher.island.debug; else PKG=com.aa.launcher.debug; fi
+case "$FLAVOR" in
+  island) PKG=com.aa.launcher.island.debug ;;
+  devdev) PKG=com.aa.launcher.devdev.debug ;;
+  *) PKG=com.aa.launcher.debug ;;
+esac
 APK=app/build/outputs/apk/$FLAVOR/debug/app-$FLAVOR-debug.apk
 OUT=/tmp/smoke
 mkdir -p "$OUT"
@@ -204,6 +208,6 @@ print_logs() {
   echo "=== CRASH BUFFER ==="
   adb logcat -d -b crash
   echo "=== APP LOG ==="
-  adb logcat -d | grep -E "AndroidRuntime|FATAL EXCEPTION|ANR in|System.err|launcher(\.island)?\.debug.*(Exception|Error)" | grep -v -E "AppsFilter|uiautomator|RuntimeInit|boot image|lock profiling|Shutting down VM" | tail -120
+  adb logcat -d | grep -E "AndroidRuntime|FATAL EXCEPTION|ANR in|System.err|launcher(\.island|\.devdev)?\.debug.*(Exception|Error)|LiquidGlass|LiqLassFrame" | grep -v -E "AppsFilter|uiautomator|RuntimeInit|boot image|lock profiling|Shutting down VM" | tail -120
   echo "=== END ==="
 }

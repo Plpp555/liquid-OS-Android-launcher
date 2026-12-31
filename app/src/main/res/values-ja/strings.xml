@@ -390,6 +390,7 @@
     <string name="version_edition">エディション</string>
     <string name="version_edition_standard">標準</string>
     <string name="version_edition_island">Island</string>
+    <string name="version_edition_devdev">Dev-Dev</string>
     <string name="version_build">ビルド</string>
     <string name="version_build_release">公開版</string>
     <string name="version_build_test">テスト版</string>

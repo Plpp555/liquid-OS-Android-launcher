@@ -1,7 +1,7 @@
 name: Android CI (debug)
 
-# テスト版 (debug ビルド) を作って Artifacts に置く。標準版と Dynamic Island 版の 2 つ。
-# パッケージ名は com.aa.launcher.debug (Island 版は com.aa.launcher.island.debug)、署名は開発用の鍵なので、
+# テスト版 (debug ビルド) を作って Artifacts に置く。標準版・Dynamic Island 版・Dev-Dev 版の 3 つ。
+# パッケージ名は com.aa.launcher.debug (Island 版は com.aa.launcher.island.debug、Dev-Dev 版は com.aa.launcher.devdev.debug)、署名は開発用の鍵なので、
 # 公開版と並べてインストールでき、テスト版どうしは上書き更新できる。
 # 公開版は Release ワークフローが非公開の鍵で署名して GitHub Releases に置く。
 on:
@@ -43,4 +43,11 @@ jobs:
         with:
           name: liquid-launcher-island-test-build
           path: app/build/outputs/apk/island/debug/*.apk
+          if-no-files-found: error
+
+      - name: Upload test build (Dev-Dev)
+        uses: actions/upload-artifact@v4
+        with:
+          name: liquid-launcher-devdev-test-build
+          path: app/build/outputs/apk/devdev/debug/*.apk
           if-no-files-found: error

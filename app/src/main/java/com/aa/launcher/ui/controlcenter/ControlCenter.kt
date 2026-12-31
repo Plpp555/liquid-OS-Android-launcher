@@ -3,10 +3,6 @@ package com.aa.launcher.ui.controlcenter
 import android.content.Context
 import android.media.AudioManager
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -93,6 +89,13 @@ import com.aa.launcher.ui.glass.liquidGlass
 import com.aa.launcher.ui.home.LauncherViewModel
 import com.aa.launcher.ui.theme.LocalLauncherSettings
 import com.aa.launcher.ui.home.launcherStatusBars
+import com.aa.launcher.ui.tuning.fluidFadeIn
+import com.aa.launcher.ui.tuning.fluidFadeOut
+import com.aa.launcher.ui.tuning.fluidSlideInVertically
+import com.aa.launcher.ui.tuning.fluidSlideOutVertically
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import com.aa.launcher.ui.tuning.LiquidTuning
 import androidx.compose.foundation.layout.windowInsetsPadding
 
 private val TileShape = RoundedCornerShape(26.dp)
@@ -103,8 +106,8 @@ private val ActiveBlue = Color(0xFF0A84FF)
 fun ControlCenterOverlay(vm: LauncherViewModel, visible: Boolean) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn() + slideInVertically { -it / 5 },
-        exit = fadeOut() + slideOutVertically { -it / 5 },
+        enter = fluidFadeIn() + fluidSlideInVertically { -it / 5 },
+        exit = fluidFadeOut() + fluidSlideOutVertically { -it / 5 },
     ) {
         Box(
             Modifier
@@ -113,10 +116,22 @@ fun ControlCenterOverlay(vm: LauncherViewModel, visible: Boolean) {
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { vm.controlCenterOpen = false }
                 .pointerInput(Unit) {
                     var total = 0f
+                    // Dev-Dev 版: 指の履歴から速度を測り、離したあと勢いで進む距離 (WWDC18 の投影) も含めて閉じるか決める
+                    val tracker = VelocityTracker()
                     detectVerticalDragGestures(
-                        onDragStart = { total = 0f },
+                        onDragStart = {
+                            total = 0f
+                            tracker.resetTracking()
+                        },
+                        onDragEnd = {
+                            if (LiquidTuning.enabled && vm.controlCenterOpen) {
+                                val projected = total + LiquidTuning.motion.project(tracker.calculateVelocity().y)
+                                if (projected < -80f) vm.controlCenterOpen = false
+                            }
+                        },
                         onVerticalDrag = { change, dy ->
                             total += dy
+                            if (LiquidTuning.enabled) tracker.addPointerInputChange(change)
                             if (total < -80f) vm.controlCenterOpen = false
                             change.consume()
                         },

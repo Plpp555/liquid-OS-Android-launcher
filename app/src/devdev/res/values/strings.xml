@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dev-Dev 版 (描画と動きの改良を試す開発用の版) の名前。標準版・Island 版と並べて入れたときに区別できるようにする -->
+<resources>
+    <string name="app_name" translatable="false">LiqLass Dev-Dev</string>
+    <string name="settings_app_name">Dev-Dev Launcher Settings</string>
+    <string name="notification_listener_label">LiqLass Dev-Dev badges &amp; media</string>
+    <string name="accessibility_service_label">LiqLass Dev-Dev gestures</string>
+</resources>

@@ -8,6 +8,8 @@ import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import com.aa.launcher.BuildConfig
+import com.aa.launcher.ui.tuning.LiquidTuning
+import kotlin.math.sqrt
 
 /** 効果を決める値。同じなら前回の RenderEffect を使い回す。 */
 internal data class EffectKey(
@@ -27,6 +29,10 @@ internal data class EffectKey(
     val edgeClear: Float,
     val edgeLight: Float,
     val blurRadius: Float,
+    /** 光の向き (Dev-Dev 版の新しいシェーダだけが使う。正規化済み、z は画面の手前向き)。 */
+    val lightX: Float = 0f,
+    val lightY: Float = 0f,
+    val lightZ: Float = 1f,
 )
 
 /** 屈折の試作を使えるかどうか (API 33 の確認より前に呼べるよう、GlassRefraction の外に置く)。 */
@@ -34,11 +40,11 @@ internal object RefractionSupport {
     private const val TAG = "LiquidGlass"
 
     /**
-     * 試作は標準版 (ノッチなし) の debug ビルドだけで有効。公開版と Island 版はこれまでの描き方のまま。
+     * 試作は標準版 (ノッチなし) の debug ビルドと Dev-Dev 版で有効。公開版と Island 版はこれまでの描き方のまま。
      * シェーダの作成に失敗したら、以後これまでの描き方に戻す。
      */
     @Volatile
-    private var enabled: Boolean = BuildConfig.DEBUG && !BuildConfig.DYNAMIC_ISLAND
+    private var enabled: Boolean = (BuildConfig.DEBUG || BuildConfig.DEV_DEV) && !BuildConfig.DYNAMIC_ISLAND
 
     /** この端末・ビルドで屈折を使えるか (設定のスイッチの表示にも使う)。 */
     val available: Boolean get() = enabled && Build.VERSION.SDK_INT >= 33
@@ -77,12 +83,28 @@ internal object RefractionSupport {
  */
 @RequiresApi(33)
 internal class GlassRefraction {
-    private val shader = RuntimeShader(SOURCE)
+    /**
+     * Dev-Dev 版は光学に基づく新しいシェーダ ([SOURCE_OPTICS]) を使う。作れなかった端末では従来のシェーダに戻す。
+     */
+    private val optics: Boolean
+    private val shader: RuntimeShader
+
+    init {
+        val o = if (LiquidTuning.enabled) {
+            runCatching { RuntimeShader(SOURCE_OPTICS) }.onFailure { Log.w("LiquidGlass", "optics shader unavailable", it) }.getOrNull()
+        } else {
+            null
+        }
+        optics = o != null
+        shader = o ?: RuntimeShader(SOURCE)
+    }
+
     private var key: EffectKey? = null
     private var effect: androidx.compose.ui.graphics.RenderEffect? = null
 
     fun effect(k: EffectKey): androidx.compose.ui.graphics.RenderEffect {
         effect?.let { if (k == key) return it }
+        if (optics) return opticsEffect(k)
         shader.setFloatUniform("origin", k.originX, k.originY)
         shader.setFloatUniform("size", k.width, k.height)
         shader.setFloatUniform("radii", k.r0, k.r1, k.r2, k.r3)
@@ -107,7 +129,144 @@ internal class GlassRefraction {
         }
     }
 
+    /**
+     * 新しいシェーダの効果を作る。曲がる量 (bendAmount) は従来の「縁でいちばん大きくずれる量」なので、
+     * 屈折で同じだけずれるガラスの厚みに直して渡す (縁で面がほぼ垂直のとき、ずれ ≈ 厚み × √(1 − η²) / η、η = 1/n)。
+     */
+    private fun opticsEffect(k: EffectKey): androidx.compose.ui.graphics.RenderEffect {
+        val o = LiquidTuning.optics
+        val eta = 1f / o.ior
+        val thickness = k.bendAmount * eta / sqrt(1f - eta * eta)
+        shader.setFloatUniform("origin", k.originX, k.originY)
+        shader.setFloatUniform("size", k.width, k.height)
+        shader.setFloatUniform("radii", k.r0, k.r1, k.r2, k.r3)
+        shader.setFloatUniform("bendHeight", k.bendHeight.coerceAtLeast(0.001f))
+        shader.setFloatUniform("thickness", thickness)
+        shader.setFloatUniform("eta", eta)
+        // 高コントラスト (split = 0) では色を分けない
+        shader.setFloatUniform("etaR", if (k.split > 0f) 1f / o.iorRed else eta)
+        shader.setFloatUniform("etaB", if (k.split > 0f) 1f / o.iorBlue else eta)
+        shader.setFloatUniform("surfaceExp", o.surfaceExponent.coerceAtLeast(1.5f))
+        shader.setFloatUniform("heavyOffset", k.heavyOffset)
+        shader.setFloatUniform("heavyMix", k.heavyMix)
+        shader.setFloatUniform("edgeClear", k.edgeClear)
+        shader.setFloatUniform("edgeLight", k.edgeLight)
+        shader.setFloatUniform("f0", o.fresnelF0)
+        shader.setFloatUniform("light", k.lightX, k.lightY, k.lightZ)
+        shader.setFloatUniform("specular", if (k.split > 0f) o.specular else o.specular * 0.5f)
+        shader.setFloatUniform("specPower", o.specularPower)
+        val lens = RenderEffect.createRuntimeShaderEffect(shader, "content")
+        val combined = if (k.blurRadius > 0.5f) {
+            RenderEffect.createChainEffect(lens, RenderEffect.createBlurEffect(k.blurRadius, k.blurRadius, Shader.TileMode.CLAMP))
+        } else {
+            lens
+        }
+        return combined.asComposeRenderEffect().also {
+            key = k
+            effect = it
+        }
+    }
+
     companion object {
+        /**
+         * Dev-Dev 版のシェーダ。従来のシェーダ ([SOURCE]) と同じ形の求め方 (角丸四角の距離と勾配) と同じ 2 段階のぼかしを使い、
+         * 曲がり・色の分散・縁の光を光学の式に置き換えた:
+         * - 縁の断面 h(u) = (1 − (1 − u)^p)^(1/p) の傾きから面の向き N を出す (u は縁で 0、内側で 1)
+         * - 真上からの視線をスネルの法則 (refract) で曲げ、ガラスの底 (厚み) まで進んだ位置の背景を読む [物理]
+         * - 色の分散: 赤・緑・青で屈折率を変える (アッベ数から) [物理]
+         * - 縁の光: フレネル反射 (Schlick 近似) F = F0 + (1 − F0)(1 − cosθ)⁵ [物理]
+         * - ハイライト: 光の向きと面の向きによる鏡面反射 (Blinn-Phong) [推定]
+         */
+        private const val SOURCE_OPTICS = """
+uniform shader content;
+uniform float2 origin;
+uniform float2 size;
+uniform float4 radii;
+uniform float bendHeight;
+uniform float thickness;
+uniform float eta;
+uniform float etaR;
+uniform float etaB;
+uniform float surfaceExp;
+uniform float heavyOffset;
+uniform float heavyMix;
+uniform float edgeClear;
+uniform float edgeLight;
+uniform float f0;
+uniform float3 light;
+uniform float specular;
+uniform float specPower;
+
+float radiusAt(float2 p, float4 r) {
+    if (p.x >= 0.0) return p.y <= 0.0 ? r.y : r.z;
+    return p.y <= 0.0 ? r.x : r.w;
+}
+
+float sdRoundedRect(float2 p, float2 halfSize, float radius) {
+    float2 q = abs(p) - (halfSize - float2(radius));
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
+}
+
+float2 gradRoundedRect(float2 p, float2 halfSize, float radius) {
+    float2 q = abs(p) - (halfSize - float2(radius));
+    if (q.x >= 0.0 || q.y >= 0.0) return sign(p) * normalize(max(q, 0.0) + 1e-4);
+    float gx = step(q.y, q.x);
+    return sign(p) * float2(gx, 1.0 - gx);
+}
+
+half4 back(float2 p, float w) {
+    half4 c = content.eval(p);
+    if (heavyOffset > 0.0 && w > 0.0) c = mix(c, content.eval(p + float2(heavyOffset, 0.0)), half(w));
+    return c;
+}
+
+// 真上 (画面の手前) からの視線を面 N で屈折させ、ガラスの底まで進んだときの横のずれ
+float2 refractOffset(float3 N, float e) {
+    float3 T = refract(float3(0.0, 0.0, -1.0), N, e);
+    return T.xy / max(-T.z, 0.05) * thickness;
+}
+
+half4 main(float2 coord) {
+    float2 halfSize = size * 0.5;
+    float2 c = coord - origin - halfSize;
+    float radius = radiusAt(c, radii);
+    float depth = -sdRoundedRect(c, halfSize, radius);
+    if (depth <= 0.0 || depth >= bendHeight) return back(coord, heavyMix);
+
+    // t: 縁で 1、帯の内側の端で 0
+    float t = 1.0 - depth / bendHeight;
+    float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
+    float2 n = normalize(gradRoundedRect(c, halfSize, gradRadius) + 0.15 * normalize(c + 1e-4));
+
+    // 断面 h(u) = (1 - (1-u)^p)^(1/p) の傾き dh/du (u = 1 - t)。面の高さは厚み、帯の幅は bendHeight
+    float u = max(1.0 - t, 1e-3);
+    float a = pow(1.0 - u, surfaceExp - 1.0);
+    float b = max(1.0 - a * (1.0 - u), 1e-4);
+    float slope = min(a * pow(b, 1.0 / surfaceExp - 1.0) * thickness / bendHeight, 60.0);
+    // 面の向き: 縁ほど外へ傾く
+    float3 N = normalize(float3(n * slope, 1.0));
+
+    float w = heavyMix * (1.0 - edgeClear * t * t);
+    half4 g = back(coord + refractOffset(N, eta), w);
+    half4 col = half4(
+        back(coord + refractOffset(N, etaR), w).r,
+        g.g,
+        back(coord + refractOffset(N, etaB), w).b,
+        g.a);
+
+    // フレネル反射 (Schlick)。視線と面のなす角の余弦は N.z。縁ほど強く映り込む
+    float F = f0 + (1.0 - f0) * pow(1.0 - N.z, 5.0);
+    float fn = (F - f0) / (1.0 - f0);
+    // 映り込む周りの明るさ: 光の来る側の縁ほど明るい (従来と同じ配分)
+    float lit = 0.45 + 0.55 * max(dot(n, normalize(light.xy + 1e-4)), 0.0);
+    // ハイライト: 光と視線の中間の向きに面が向いたところ。帯の内側の端で 0 になるように弱める
+    float3 H = normalize(light + float3(0.0, 0.0, 1.0));
+    float spec = pow(max(dot(N, H), 0.0), specPower) * specular * smoothstep(0.0, 0.25, t);
+    col.rgb += half3(edgeLight * fn * lit + spec) * col.a;
+    return col;
+}
+"""
+
         private const val SOURCE = """
 uniform shader content;
 uniform float2 origin;
