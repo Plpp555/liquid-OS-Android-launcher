@@ -580,12 +580,24 @@ Apple の資料のうち HIG (Motion・Materials)、「Understanding user interf
 | d624b55 | **表示から他社の名前を除く・Liquid Glass ボタン・バージョンとアップデートの画面** (ユーザーの指示): 「Siri からの提案」→「App の提案」など、iOS・Siri・Apple を含む表示文字を言い換え (情報画面の注記は「オープンソースのプロジェクト」と著作権表示・MIT License に)。設定画面のボタン・戻るボタン・確認ダイアログをbilalgursen/liquid-glass の GlassButton の動きの Liquid Glass ボタンに (`GlassButton.kt`、屈折とは別のスイッチ)。ルートに「バージョン」、その中に「アップデート」(GitHub Releases の最新の公開版と比べ、「アップデート可能」ならボタンで Releases のページを開く、それ以外は「最新です」)。名前は「LiqLass Launcher」。INTERNET 権限を追加し、README のプライバシーの記述を更新 |
 | e3a76d0〜49203aa | **設定のスイッチとスライダーを Liquid Glass に・ボタンは元に戻す・バージョンの見出しを作り直す** (ユーザーの指示。前回の「ボタン」は指示の取り違え): bilalgursen/liquid-glass の Switch と RangeSlider を `GlassControls.kt` に移植 (ばね・pressedLens・レンズのシェーダを AGSL に。Android 13 以降は層 + RenderEffect で曲げ、それより前は形だけ)。設定の SwitchRow・SliderRow・プライバシーのスイッチで使い、外観の「Liquid Glass のスイッチとスライダー」(`glassControls`) で従来のものに戻せる。`GlassButton.kt` を削除し、設定のボタン・戻るボタン・確認ダイアログ・アップデートのボタンを d624b55 より前の見た目に戻した。バージョンの見出しは黒地に光るガラスの玉が重なる絵に作り直し、名前は「LiqLass」を太く大きく、「Launcher」を少し小さく。スモークテストで見つけた、スライダーのトラックが層の幅で描かれて右のラベルの下まで伸びる不具合を直し、見出しの絵は一度だけ CPU でビットマップに描くようにした (GPU で描くとエミュレータで光に点の列が出た) |
 | c38c3aa | **バージョンの見出しをユーザーの画像に** (ユーザーの指示): 描いていた光る玉の絵とガラスの板をやめ、ユーザーが用意した画像 (`liqlass_hero.png`) を敷いて、名前と版はその上に枠なしの文字で描く (右上に右寄せ、薄い影だけ)。「LiqLass」は太字のまま、版はアプリの版から毎回作る |
-| (次のコミット) | **Dev-Dev 版** (ユーザーの指示): 3 つ目の product flavor `devdev` (com.aa.launcher.devdev、アプリ名 LiqLass Dev-Dev、公開版には含めない)。Apple の公開資料・物理・知覚に基づく改良を `BuildConfig.DEV_DEV` の分岐で入れた (6.13): 光学のシェーダ (スネル・フレネル・アッベ数・ハイライト)、大きさに応じた材質、壁紙の明るさによる見やすさの補正、長さと弾みで指定するばね (出入り・並べ替え・ページ送り)、スワイプの速度と投影、フレーム時間の計測。値は `LiquidTuning.kt` に出どころ付きでまとめた。CI: Dev-Dev 版のテスト版 Artifact `liquid-launcher-devdev-test-build`、lint、スモークテスト (API 34 / 23) |
+| 1f8300b / b9a063e / 08673d3 | **Dev-Dev 版** (ユーザーの指示): 3 つ目の product flavor `devdev` (com.aa.launcher.devdev、アプリ名 LiqLass Dev-Dev、公開版には含めない)。Apple の公開資料・物理・知覚に基づく改良を `BuildConfig.DEV_DEV` の分岐で入れた (6.13): 光学のシェーダ (スネル・フレネル・アッベ数・ハイライト)、大きさに応じた材質、壁紙の明るさによる見やすさの補正、長さと弾みで指定するばね (出入り・並べ替え・ページ送り)、スワイプの速度と投影、フレーム時間の計測。値は `LiquidTuning.kt` に出どころ付きでまとめた。CI: Dev-Dev 版のテスト版 Artifact `liquid-launcher-devdev-test-build`、lint、スモークテスト (API 34 / 23)。b9a063e で見やすさの補正を文字のパネルだけに、08673d3 でヒッチの割合の計算を修正 |
 | 3e36877, 9d30289 | **Liquid Glass の縁の屈折を試作** (AGSL, Android 13+、標準版の debug のみ): Kyant0/AndroidLiquidGlass の SDF と縁のカーブ、bilalgursen/liquid-glass の 3 回読みの色分散を、このランチャーの事前ぼかし背景・フィル・リムと組み合わせた (6.5)。THIRD_PARTY_NOTICES.md 追加 |
 | v1.1.0 | **Dynamic Island 版を含む公開版** (2026-10-29、ユーザーの実機確認後に Release ワークフローの手動実行)。https://github.com/Plpp555/liquid-OS-Android-launcher/releases/tag/v1.1.0 、`LiquidLauncher-1.1.0.apk` (SHA-256 `3d97e222…6e20`)、`LiquidLauncherIsland-1.1.0.apk` (`735b5aba…b0b8`)、どちらも非公開の鍵 (`f5ca2ccb…c6fe`) |
 | 4a76103 (PR #5) | Release ワークフローで Dynamic Island 版も公開 (`LiquidLauncherIsland-<版>.apk`)、CHANGELOG に 1.1.0、README |
 | 5b1031d (PR #5) | **実機で再生中の音楽が島に出ない問題を修正**: すべてのセッションの状態変化を受け取って選び直す、通知アクセスがあれば起動時から監視 (リスナーが切れていたら再接続を頼む)、曲の情報がなくても再生中なら表示。Island 版の通知アクセス・ユーザー補助の一覧の名前を標準版と区別。スモークテストに再現手順 |
 | 7240fed (PR #5) | Dynamic Island: エミュレータで島をタップできない (ステータスバーの領域のタッチはシステムが受け取る)・時計が島に重なる問題を修正。島の表示中はシステムのステータスバーを隠し、時刻と電池を島の左右に自前で描く。ホームの上端の余白は `launcherStatusBars()` |
+
+### Dev-Dev 版の検証結果 (2026-12-31, 1f8300b〜08673d3)
+- Android CI (release ビルドと lint `lintDevdevDebug` を含む)・Android CI (debug) 成功。Artifact `liquid-launcher-devdev-test-build` (約 18 MB) を確認。
+- スモークテスト 10 ジョブ (既存 8 + Dev-Dev の API 34 / 23) がすべて成功、クラッシュなし。標準版・Island 版のスクリーンショットは今までと同じ。
+- Dev-Dev 版 (API 34) のメニュー・コントロールセンター: 縁の左上にハイライト、縁だけで細く曲がる屈折。見やすさの補正は、
+  テストの壁紙 (中くらいの明るさの青) では発動しない (フィルは標準版と同じ)。
+- 最初の試作では見やすさの補正を小さなガラスにも使っていたが、コントロールセンターのタイルは明るいガラスでも白い記号を載せるので、
+  文字のパネルだけに限った (b9a063e)。
+- フレーム計測は最初、遅れの合計をフレーム数 × 1 フレームの長さで割っていたため 1000 ms/秒を超える値が出た。画面に出ていた時間で割るよう直した (08673d3)。
+  エミュレータ (ソフトウェアの GPU) では 840〜970 ms/秒 (critical) で、実機の参考にはならない。
+- b9a063e の実行で、Android 6.0 の Dev-Dev 版のジョブだけ、起動直後にエミュレータのシステムが再起動したとみられる状態になった
+  (Launcher3 の初回案内が出て、インストールしたアプリが「存在しない」になる)。同じ手順は 1f8300b と 08673d3 では成功したので、エミュレータの一時的な不調と判断。
 
 ### Dynamic Island 版の検証結果 (2026-10-29, 7240fed)
 - Android CI・Android CI (debug) 成功 (Artifact は標準版 `liquid-launcher-test-build` と Island 版 `liquid-launcher-island-test-build`)。既存のスモークテストもすべて成功。
