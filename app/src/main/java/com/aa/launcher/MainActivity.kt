@@ -145,6 +145,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        frameMonitor?.flush()
         super.onStop()
         widgetHost.stopListening()
         vm.onStop()

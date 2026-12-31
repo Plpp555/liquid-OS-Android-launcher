@@ -482,14 +482,17 @@ private class LiquidGlassNode(
     }
 
     /**
-     * 見やすさの自動補正 (Dev-Dev 版)。ガラスの後ろの壁紙の明るさ (平均とばらつき) から、載せる文字や記号とのコントラスト比が
-     * 下限 (文字のパネル 4.5:1、それ以外 3:1。WCAG 2.x) を下回らないように、フィルの不透明度だけを上げる (下げはしない)。
-     * 文字の色は、暗いガラスでは白、明るいガラスでは黒とみなす。重ね合わせは画面の色空間 (sRGB) で計算する。
+     * 見やすさの自動補正 (Dev-Dev 版)。ガラスの後ろの壁紙の明るさ (平均とばらつき) から、載せる文字とのコントラスト比が
+     * 下限 (4.5:1。WCAG 2.x) を下回らないように、フィルの不透明度だけを上げる (下げはしない)。重ね合わせは画面の色空間 (sRGB) で計算する。
+     *
+     * 対象は文字を載せるパネル (メニュー・シートなど、色合いの指定なし) だけ。これらの文字は画面の明暗に従う
+     * (暗いガラスでは白、明るいガラスでは黒)。コントロールセンターのタイルや色付きのボタンなどは、ガラスの明暗によらず白い記号を
+     * 載せるので、この前提で補正すると逆に見にくくなる。
      */
     private fun DrawScope.legibleFillColor(): Color {
         val bd = backdrop ?: return fill
         val grid = bd.luma ?: return fill
-        if (params.reduceTransparency) return fill
+        if (params.reduceTransparency || strength < TEXT_PANEL_STRENGTH || tint.isSpecified) return fill
         if (legibleKeyOrigin == origin && legibleKeySize == size && legibleKeyFill == fill) return legibleFill
         legibleKeyOrigin = origin
         legibleKeySize = size
@@ -521,7 +524,7 @@ private class LiquidGlassNode(
         val mean = sum / n
         val sd = sqrt((sumSq / n - mean * mean).coerceAtLeast(0f))
         val t = LiquidTuning.legibility
-        val target = if (strength >= TEXT_PANEL_STRENGTH) t.minContrastText else t.minContrastGlyph
+        val target = t.minContrastText
         val gf = srgbEncode(fill.copy(alpha = 1f).luminance())
         val need = if (params.dark) {
             // 白い文字: 背景の輝度 L ≤ 1.05 / 比 − 0.05 にする。明るい側 (平均 + k × 標準偏差) で判定
